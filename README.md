@@ -29,6 +29,7 @@ OpenDeck is an open-source alternative to the Stream Deck app that runs on Linux
 - **Sinks/sources become devices.** Every PulseAudio sink (output) or source (input) appears in the device list; each of its selectable **ports** also appears as its own device. A sound card with both a **Line Out** and a **Headphones** jack exposes both as separate devices, so a toggle button switches between the two jacks of one card.
 - **"Communication" role == default device.** PulseAudio only has one default device per direction, so the default and communication roles are the same thing — use the **"All"** role (the default for new buttons).
 - Device IDs are PulseAudio names like `alsa_output.pci-0000_0b_00.4.analog-stereo|analog-output-headphones`; the fuzzy-matching fallback still applies if a device's ID changes between boots.
+- **Main devices group their ports.** The plugin treats everything before the `|` in a device ID as one *main device* (a whole sound card, e.g. **Starship/Matisse**) and everything after it as one of its *ports* (e.g. **Headphones**, **Line Out**). Two actions use this grouping: **Toggle Audio Port** cycles the ports of one chosen main device, and **Switch Main Audio Device** flips between two chosen main devices while each keeps its own last-used port.
 
 ## Using the plugin in OpenDeck
 
@@ -65,6 +66,15 @@ If OpenDeck is running, fully quit it (or restart it / its systemd unit) before 
 
 The devices OpenDeck offers are the same ones `pactl list sinks` shows on your system.
 
+#### One card, several jacks ("Main Device" buttons)
+
+The device list exposes each port as its own entry. If you'd rather think in terms of whole sound cards:
+
+- **Toggle Audio Port** — pick one **Main Device** (for example *Starship/Matisse HD Audio Controller*). Each press first activates that card and then cycles through its ports (**Headphones** → **Line Out** → …). The key's title shows the port that's currently active.
+- **Switch Main Audio Device** — pick two **Main Devices** (for example *Starship/Matisse* and *VIZIO*). Each press switches the active output between the two cards, and each card keeps the port it was last using.
+
+Both actions use the same **Main Device** list in the property inspector; use the *Show active device/port name* checkbox to hide the automatic key title if you prefer your own label.
+
 ### Watching the plugin
 
 OpenDeck writes a plugin log you can tail to confirm the plugin registered and to see what it's doing:
@@ -75,10 +85,10 @@ tail -f ~/.local/share/opendeck/logs/plugins/com.morganscruggs.audioswitcherplus
 
 ## Custom Icons & Colors
 
-Both "Set Audio Device" and "Toggle Audio Device" buttons let you pick an icon (Earbuds, Headphones, Mic, or Speaker) instead of the plugin's default images, plus a color for each of the button's states:
+All four buttons let you pick an icon (Earbuds, Headphones, Mic, or Speaker) instead of the plugin's default images, plus a color for each of the button's states:
 
-- **Set Audio Device** has one icon with two colors — "On" (shown when the configured device is the active one) and "Off" (shown otherwise, defaulting to a dimmed grey).
-- **Toggle Audio Device** has two icons — one per device it switches between — each with its own color, defaulting to white.
+- **Set Audio Device** and **Toggle Audio Port** have one icon with two colors — "On" (shown when the configured device/card is the active one) and "Off" (shown otherwise, defaulting to a dimmed grey).
+- **Toggle Audio Device** and **Switch Main Audio Device** have two icons — one per device it switches between — each with its own color, defaulting to white.
 
 Icon choices are picked up automatically from [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/) (copied into the plugin at build time); each file must be a white silhouette on a transparent background (the colors above are applied by recoloring the shape at runtime, not by swapping images). Drop in a new `<name>.png` file there to add another choice without any code changes.
 

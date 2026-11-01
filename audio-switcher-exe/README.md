@@ -16,6 +16,9 @@ new
 - simplified device selecton 
   - ability to remove unplugged devices
   - ability to remove device type (which windows gets wrong often) from selection box
+- "main device" buttons that group a card's ports:
+  - **Toggle Audio Port** — pick one main device and cycle through its ports
+  - **Switch Main Audio Device** — switch between two main devices, each keeping its last-used port
 
 
 For example, this can be useful to switch between headphones and speakers if they are on different sound cards (e.g. USB speakers or USB headphones).
@@ -31,13 +34,14 @@ Linux specifics:
 - **Sinks/sources become devices.** Every PulseAudio sink (output) or source (input) appears in the device list; each of its selectable ports also appears as its own device. A sound card with both a Line Out and a Headphones port exposes both as separate devices, so a toggle button can switch between the two jacks of one card.
 - **"Communication" role == default device.** PulseAudio only has one default device per direction, so the default and communication roles are the same thing; use the "All" role (the default for new buttons).
 - Device IDs are PulseAudio names like `alsa_output.pci-0000_0b_00.4.analog-stereo|analog-output-headphones`; the fuzzy-matching fallback still applies if a device's ID changes between boots.
+- **Main devices group their ports.** Everything before the `|` in a device ID is treated as one *main device* (a whole sound card, e.g. **Starship/Matisse**) and everything after it as one of its *ports* (e.g. **Headphones**, **Line Out**). The **Toggle Audio Port** action cycles the ports of one chosen main device; **Switch Main Audio Device** flips between two chosen main devices while each keeps its own last-used port. Both show the active device/port in the key's title by default (toggleable in the property inspector).
 
 ## Custom Icons & Colors
 
-Both "Set Audio Device" and "Toggle Audio Device" buttons let you pick an icon (Earbuds, Headphones, Mic, or Speaker) instead of the plugin's default images, plus a color for each of the button's states:
+All four buttons let you pick an icon (Earbuds, Headphones, Mic, or Speaker) instead of the plugin's default images, plus a color for each of the button's states:
 
-- **Set Audio Device** has one icon with two colors - "On" (shown when the configured device is the active one) and "Off" (shown otherwise, defaulting to a dimmed grey).
-- **Toggle Audio Device** has two icons - one per device it switches between - each with its own color, defaulting to white.
+- **Set Audio Device** and **Toggle Audio Port** have one icon with two colors - "On" (shown when the configured device/card is the active one) and "Off" (shown otherwise, defaulting to a dimmed grey).
+- **Toggle Audio Device** and **Switch Main Audio Device** have two icons - one per device it switches between - each with its own color, defaulting to white.
 
 Icon choices are picked up automatically from [`../shared/AudioDevicesIcons/`](../shared/AudioDevicesIcons/) (copied into the plugin at build time); each file must be a white silhouette on a transparent background (the colors above are applied by recoloring the shape at runtime, not by swapping images), and its filename becomes the option's name in the picker. Drop in a new `<name>.png` file there to add another choice without any code changes.
 

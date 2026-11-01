@@ -27,7 +27,14 @@ struct ButtonSettings {
   ButtonRole role = ButtonRole::ALL;
   AudioDeviceInfo primaryDevice;
   AudioDeviceInfo secondaryDevice;
+  // "Main device" used by the port-toggle action: a whole sound card/sink,
+  // rather than one of its individual ports. `primaryDevice`/`secondaryDevice`
+  // are reused as "main device A/B" by the main-device switch action.
+  AudioDeviceInfo mainDevice;
   DeviceMatchStrategy matchStrategy = DeviceMatchStrategy::Fuzzy;
+  // Whether the key's title should name the currently-active device/port.
+  // Only used by the port-toggle and main-device actions.
+  bool showTitle = true;
   // Lowercase ID of a bright/dark icon pair in AudioDevicesIcons/, or
   // empty to use the plugin's built-in default icon. Used by the "Set"
   // action.
@@ -48,7 +55,12 @@ struct ButtonSettings {
   // Changes if there's a fuzzy match
   std::string VolatilePrimaryID() const;
   std::string VolatileSecondaryID() const;
+  std::string VolatileMainDeviceID() const;
 };
+
+// Mirrors stripNumberPrefix() in the property inspector's index.html: strips
+// Windows' "2- " numbering prefix so renumbered devices still fuzzy-match.
+std::string FuzzifyInterfaceName(const std::string& name);
 
 void from_json(const nlohmann::json&, ButtonSettings&);
 void to_json(nlohmann::json&, const ButtonSettings&);

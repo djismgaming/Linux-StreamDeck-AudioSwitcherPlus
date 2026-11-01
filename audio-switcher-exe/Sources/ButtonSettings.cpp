@@ -75,6 +75,19 @@ void from_json(const nlohmann::json& j, ButtonSettings& bs) {
     }
   }
 
+  if (j.contains("mainDevice")) {
+    const auto& main = j.at("mainDevice");
+    if (main.is_string()) {
+      bs.mainDevice.id = main;
+    } else {
+      bs.mainDevice = main;
+    }
+  }
+
+  if (j.contains("showTitle")) {
+    bs.showTitle = j.at("showTitle");
+  }
+
   if (j.contains("matchStrategy")) {
     bs.matchStrategy = j.at("matchStrategy");
   }
@@ -114,6 +127,8 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
     {"role", bs.role},
     {"primary", bs.primaryDevice},
     {"secondary", bs.secondaryDevice},
+    {"mainDevice", bs.mainDevice},
+    {"showTitle", bs.showTitle},
     {"matchStrategy", bs.matchStrategy},
     {"icon", bs.icon},
     {"primaryIcon", bs.primaryIcon},
@@ -125,9 +140,7 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
   };
 }
 
-namespace {
-
-std::string FuzzifyInterface(const std::string& name) {
+std::string FuzzifyInterfaceName(const std::string& name) {
   // Windows likes to replace "Foo" with "2- Foo", either as the whole interface name or embedded
   // as "Endpoint (2- Foo)" - strip that numeric prefix wherever it appears so renumbered devices
   // still fuzzy-match. Mirrors stripNumberPrefix() in the property inspector's index.html, which
@@ -135,6 +148,8 @@ std::string FuzzifyInterface(const std::string& name) {
   static const std::regex pattern {"(^|\\()[0-9]+- "};
   return std::regex_replace(name, pattern, "$1", std::regex_constants::format_first_only);
 }
+
+namespace {
 
 std::string GetVolatileID(
   const AudioDeviceInfo& device,
@@ -151,14 +166,14 @@ std::string GetVolatileID(
     return device.id;
   }
 
-  const auto fuzzyInterface = FuzzifyInterface(device.interfaceName);
+  const auto fuzzyInterface = FuzzifyInterfaceName(device.interfaceName);
   ESDDebug("Looking for a fuzzy match: {} -> {}", device.interfaceName, fuzzyInterface);
 
   for (const auto& [otherID, other] : GetAudioDeviceList(device.direction)) {
     if (other.state != AudioDeviceState::CONNECTED) {
       continue;
     }
-    const auto otherFuzzyInterface = FuzzifyInterface(other.interfaceName);
+    const auto otherFuzzyInterface = FuzzifyInterfaceName(other.interfaceName);
     ESDDebug("Trying {} -> {}", other.interfaceName, otherFuzzyInterface);
     if (
       fuzzyInterface == otherFuzzyInterface
@@ -182,4 +197,8 @@ std::string ButtonSettings::VolatilePrimaryID() const {
 
 std::string ButtonSettings::VolatileSecondaryID() const {
   return GetVolatileID(secondaryDevice, matchStrategy);
+}
+
+std::string ButtonSettings::VolatileMainDeviceID() const {
+  return GetVolatileID(mainDevice, matchStrategy);
 }

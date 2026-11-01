@@ -83,6 +83,11 @@
 
 <body>
   <div class="sdpi-wrapper hidden" id="mainWrapper">
+    <div type="select" class="sdpi-item hidden" id="mainDeviceDiv">
+      <div class="sdpi-item-label">Main Device</div>
+      <select class="sdpi-item-value select" id="mainDevice" onchange="saveSettings();">
+      </select>
+    </div>
     <div type="select" class="sdpi-item" id="primaryDeviceDiv">
       <div class="sdpi-item-label">Primary</div>
       <select class="sdpi-item-value select" id="primaryDevice" onchange="saveSettings();">
@@ -183,12 +188,21 @@
         </span>
       </div>
     </div>
-    <div type="checkbox" class="sdpi-item">
+    <div type="checkbox" class="sdpi-item" id="hideDeviceTypeDiv">
       <div class="sdpi-item-label"></div>
       <div class="sdpi-item-value">
         <span class="sdpi-item-child">
           <input id="hideDeviceType" type="checkbox" onchange="updateHideDeviceType();" />
           <label for="hideDeviceType" class="sdpi-item-label"><span></span>Hide device type</label>
+        </span>
+      </div>
+    </div>
+    <div type="checkbox" class="sdpi-item hidden" id="showTitleDiv">
+      <div class="sdpi-item-label">Key label</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="showTitle" type="checkbox" onchange="saveSettings();" />
+          <label for="showTitle" class="sdpi-item-label"><span></span>Show active device/port name</label>
         </span>
       </div>
     </div>
@@ -212,6 +226,9 @@
       availableIcons,
       settings,
       ctx;
+
+    const PORT_TOGGLE_ACTION = 'com.morganscruggs.audioswitcherplus.portToggle';
+    const MAIN_DEVICE_ACTION = 'com.morganscruggs.audioswitcherplus.mainDevice';
 
     $SD.on('connected', (jsonObj) => connected(jsonObj));
     $SD.on('sendToPropertyInspector', (jsonObj) => receivedDataFromPlugin(jsonObj));
@@ -251,11 +268,12 @@
 
       document.getElementById('hideUnavailable').checked = settings.hideUnavailable !== false;
       document.getElementById('hideDeviceType').checked = settings.hideDeviceType !== false;
+      document.getElementById('showTitle').checked = settings.showTitle !== false;
 
       inputDevices = payload['inputDevices'];
       outputDevices = payload['outputDevices'];
 
-      updateDeviceLists(isInput ? inputDevices : outputDevices);
+      refreshDeviceLists();
       renderAllIconPickers();
       document.getElementById('mainWrapper').classList.remove('hidden');
       saveSettings();
@@ -266,6 +284,110 @@
       // interface name or embedded as "Endpoint (2- Foo)"; mirrors
       // FuzzifyInterface() in ButtonSettings.cpp, but for display only.
       return name.replace(/(^|\()[0-9]+- /, '$1');
+    }
+
+    // Mirrors MainDeviceName() in AudioSwitcherStreamDeckPlugin.cpp: a port
+    // pseudo-device's id is "<card name>|<port name>".
+    function mainDeviceName(id) {
+      const separator = id.indexOf('|');
+      return separator === -1 ? id : id.slice(0, separator);
+    }
+
+    // Mirrors MainDeviceDisplayName() in AudioSwitcherStreamDeckPlugin.cpp:
+    // port pseudo-devices are named "<card> - <port>", so strip the port
+    // suffix to get the card's own name.
+    function mainDeviceDisplayName(device) {
+      const separator = ' - ';
+      const iface = device.interfaceName || '';
+      const endpoint = device.endpointName || '';
+      if (endpoint && iface.endsWith(separator + endpoint)) {
+        return iface.slice(0, iface.length - endpoint.length - separator.length);
+      }
+      return iface || device.displayName || '';
+    }
+
+    // Groups the plugin's flat "<card>|<port>" device list back into cards.
+    function groupDevices(devices) {
+      const state_rank = {
+        "connected": 0,
+        "device_present_no_connection": 1,
+        "device_not_present": 2,
+        "device_disabled": 3,
+      };
+      const groups = new Map();
+      for (const [id, device] of Object.entries(devices)) {
+        const name = mainDeviceName(id);
+        let group = groups.get(name);
+        if (!group) {
+          group = {
+            name: name,
+            displayName: mainDeviceDisplayName(device),
+            deviceIds: [],
+            state: device.state,
+          };
+          groups.set(name, group);
+        }
+        group.deviceIds.push(id);
+        if (state_rank[device.state] < state_rank[group.state]) {
+          group.state = device.state;
+        }
+      }
+      for (const group of groups.values()) {
+        group.deviceIds.sort((a, b) => {
+          const da = devices[a];
+          const db = devices[b];
+          const la = da.endpointName || da.displayName;
+          const lb = db.endpointName || db.displayName;
+          if (la < lb) return -1;
+          if (lb < la) return 1;
+          return a < b ? -1 : a > b ? 1 : 0;
+        });
+      }
+      return groups;
+    }
+
+    // Reconstructs the card a saved device setting refers to. `groupName` is
+    // the raw sink/source name (what groupDevices()/options key on), while
+    // `displayName` is the human-readable card name shown in the UI.
+    function storedGroupInfo(deviceOrId) {
+      if (!deviceOrId) {
+        return {};
+      }
+      const device = (typeof deviceOrId == 'object') ? deviceOrId : { id: deviceOrId };
+      const id = device.id || '';
+      const displayName = device.endpointName
+        ? mainDeviceDisplayName(device)
+        : (device.interfaceName || device.displayName || '');
+      return {
+        id: id,
+        groupName: id ? mainDeviceName(id) : displayName,
+        displayName: displayName,
+        label: device.displayName || displayName || id,
+      };
+    }
+
+    // Builds the saved-device object for a card: its id points at a real port
+    // so the plugin's device-state checks and fuzzy matching still work, but
+    // its names describe the card rather than that one port.
+    function makeGroupDevice(device, groupName) {
+      const copy = Object.assign({}, device);
+      copy.interfaceName = groupName;
+      copy.endpointName = '';
+      copy.displayName = groupName;
+      return copy;
+    }
+
+    function groupStateLabel(group) {
+      return {
+        "connected": "",
+        "device_present_no_connection": " (unplugged)",
+        "device_not_present": " (not present)",
+        "device_disabled": " (disabled)",
+      }[group.state] || "";
+    }
+
+    function isGroupedAction() {
+      return actionInfo == PORT_TOGGLE_ACTION || actionInfo == MAIN_DEVICE_ACTION;
     }
 
     function updateDeviceLists(devices) {
@@ -373,25 +495,107 @@
 
     }
 
-    function updateDirection() {
-      if (document.getElementById('input').checked) {
-        updateDeviceLists(inputDevices);
+    // Grouped variant of updateDeviceLists() for the port-toggle and
+    // main-device actions: lists whole cards ("Starship/Matisse") instead of
+    // each port separately. Each option's value is one real port of the card,
+    // so device-state checks and fuzzy matching keep working.
+    function updateMainDeviceLists(devices) {
+      const selectors = [];
+      if (actionInfo == PORT_TOGGLE_ACTION) {
+        selectors.push({ element: document.getElementById('mainDevice'), settingsKey: 'mainDevice' });
       } else {
-        updateDeviceLists(outputDevices);
+        selectors.push({ element: document.getElementById('primaryDevice'), settingsKey: 'primary' });
+        selectors.push({ element: document.getElementById('secondaryDevice'), settingsKey: 'secondary' });
       }
+
+      const hideUnavailable = document.getElementById('hideUnavailable').checked;
+      const groups = groupDevices(devices);
+      const entries = [];
+      [...groups.values()]
+        .sort((a, b) => a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : 0)
+        .forEach(group => {
+          const shown = group.state === "connected"
+            || (!hideUnavailable && group.state === "device_present_no_connection");
+          if (!shown) {
+            return;
+          }
+          // Prefer a connected port as the option's value so device-state
+          // checks/fuzzy matching have a live id to work with; a group only
+          // counts as "connected" when at least one of its ports is.
+          const connectedPort = group.deviceIds.find(
+            id => devices[id].state === "connected");
+          entries.push({
+            value: connectedPort || group.deviceIds[0],
+            label: group.displayName + groupStateLabel(group),
+            groupName: group.name,
+            groupDisplayName: group.displayName,
+          });
+        });
+
+      selectors.forEach(selector => {
+        const select = selector.element;
+        while (select.firstChild) {
+          select.removeChild(select.firstChild);
+        }
+        for (const entry of entries) {
+          const option = document.createElement('option');
+          option.setAttribute('value', entry.value);
+          option.setAttribute('label', entry.label);
+          option.dataset.groupName = entry.groupName;
+          option.dataset.groupDisplayName = entry.groupDisplayName;
+          select.appendChild(option);
+        }
+
+        // Restore the saved selection by card name rather than exact port, so
+        // the card stays selected even while its active port changes.
+        const stored = storedGroupInfo(settings[selector.settingsKey]);
+        let matched = false;
+        if (stored.groupName) {
+          for (const option of select.children) {
+            if (option.dataset.groupName === stored.groupName) {
+              option.setAttribute('selected', 'selected');
+              matched = true;
+              break;
+            }
+          }
+        }
+        // Preserve a saved card that's currently hidden/unavailable instead
+        // of silently replacing it with the first option.
+        if (!matched && stored.id) {
+          const option = document.createElement('option');
+          option.setAttribute('value', stored.id);
+          option.setAttribute('label', stored.label || stored.displayName || stored.id);
+          option.setAttribute('selected', 'selected');
+          option.dataset.groupName = stored.groupName || '';
+          option.dataset.groupDisplayName = stored.displayName || '';
+          select.appendChild(option);
+        }
+      });
+    }
+
+    function refreshDeviceLists() {
+      const isInput = document.getElementById('input').checked;
+      const devices = isInput ? inputDevices : outputDevices;
+      if (isGroupedAction()) {
+        updateMainDeviceLists(devices);
+      } else {
+        updateDeviceLists(devices);
+      }
+    }
+
+    function updateDirection() {
+      refreshDeviceLists();
       renderAllIconPickers();
       saveSettings();
     }
 
     function updateHideUnavailable() {
-      const isInput = document.getElementById('input').checked;
-      updateDeviceLists(isInput ? inputDevices : outputDevices);
+      refreshDeviceLists();
       saveSettings();
     }
 
     function updateHideDeviceType() {
-      const isInput = document.getElementById('input').checked;
-      updateDeviceLists(isInput ? inputDevices : outputDevices);
+      refreshDeviceLists();
       saveSettings();
     }
 
@@ -438,9 +642,15 @@
     }
 
     function renderAllIconPickers() {
-      if (actionInfo === "com.morganscruggs.audioswitcherplus.set") {
+      if (
+        actionInfo === "com.morganscruggs.audioswitcherplus.set"
+        || actionInfo === PORT_TOGGLE_ACTION
+      ) {
         renderIconPicker('iconPicker', 'icon', 'headphones');
-      } else if (actionInfo === "com.morganscruggs.audioswitcherplus.toggle") {
+      } else if (
+        actionInfo === "com.morganscruggs.audioswitcherplus.toggle"
+        || actionInfo === MAIN_DEVICE_ACTION
+      ) {
         renderIconPicker('primaryIconPicker', 'primaryIcon', 'headphones');
         renderIconPicker('secondaryIconPicker', 'secondaryIcon', 'speaker');
       }
@@ -493,12 +703,18 @@
       // from scratch, so mutations from a previously-viewed button must not
       // persist into this one.
       document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Primary';
+      document.querySelector('#secondaryDeviceDiv .sdpi-item-label').innerText = 'Secondary';
+      document.getElementById('primaryDeviceDiv').style.display = '';
       document.getElementById('secondaryDeviceDiv').style.display = '';
+      document.getElementById('mainDeviceDiv').classList.add('hidden');
       document.getElementById('iconDiv').classList.add('hidden');
       document.getElementById('iconColorDiv').classList.add('hidden');
       document.getElementById('primaryIconDiv').classList.add('hidden');
       document.getElementById('secondaryIconDiv').classList.add('hidden');
       document.getElementById('toggleIconColorDiv').classList.add('hidden');
+      document.getElementById('hideDeviceTypeDiv').style.display = '';
+      document.getElementById('showTitleDiv').classList.add('hidden');
+      document.getElementById('showTitle').checked = settings.showTitle !== false;
 
       if (actionInfo == "com.morganscruggs.audioswitcherplus.set") {
         document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Device';
@@ -509,6 +725,22 @@
         document.getElementById('primaryIconDiv').classList.remove('hidden');
         document.getElementById('secondaryIconDiv').classList.remove('hidden');
         document.getElementById('toggleIconColorDiv').classList.remove('hidden');
+      } else if (actionInfo == PORT_TOGGLE_ACTION) {
+        document.getElementById('primaryDeviceDiv').style.display = 'none';
+        document.getElementById('secondaryDeviceDiv').style.display = 'none';
+        document.getElementById('mainDeviceDiv').classList.remove('hidden');
+        document.getElementById('iconDiv').classList.remove('hidden');
+        document.getElementById('iconColorDiv').classList.remove('hidden');
+        document.getElementById('hideDeviceTypeDiv').style.display = 'none';
+        document.getElementById('showTitleDiv').classList.remove('hidden');
+      } else if (actionInfo == MAIN_DEVICE_ACTION) {
+        document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Main Device A';
+        document.querySelector('#secondaryDeviceDiv .sdpi-item-label').innerText = 'Main Device B';
+        document.getElementById('primaryIconDiv').classList.remove('hidden');
+        document.getElementById('secondaryIconDiv').classList.remove('hidden');
+        document.getElementById('toggleIconColorDiv').classList.remove('hidden');
+        document.getElementById('hideDeviceTypeDiv').style.display = 'none';
+        document.getElementById('showTitleDiv').classList.remove('hidden');
       }
 
       // request settings, list of devices, and list of icons
@@ -516,23 +748,55 @@
       $SD.api.sendToPlugin(uuid, actionInfo, { event: "getDeviceList" });
     };
 
+    // Saves the selected card for a grouped action, but only when the chosen
+    // card actually changed. Rewriting it unconditionally would clobber the
+    // saved port/device with the first port of the card whenever the property
+    // inspector merely opens or an unrelated checkbox changes.
+    function saveGroupedDeviceSettings(devices) {
+      const selectors = actionInfo == PORT_TOGGLE_ACTION
+        ? [['mainDevice', 'mainDevice']]
+        : [['primaryDevice', 'primary'], ['secondaryDevice', 'secondary']];
+      for (const [elementId, settingsKey] of selectors) {
+        const select = document.getElementById(elementId);
+        const id = select.value;
+        const option = select.selectedOptions[0];
+        const groupName = option && option.dataset ? option.dataset.groupName : '';
+        const groupDisplayName = option && option.dataset
+          ? (option.dataset.groupDisplayName || groupName)
+          : '';
+        const stored = storedGroupInfo(settings[settingsKey]);
+        if (!devices[id] || !groupName || groupName === stored.groupName) {
+          continue;
+        }
+        settings[settingsKey] = makeGroupDevice(devices[id], groupDisplayName);
+        settings[settingsKey + 'Label'] = groupDisplayName || option.label;
+      }
+    }
+
     function saveSettings() {
       const isInput = document.getElementById('input').checked;
       const devices = isInput ? inputDevices : outputDevices;
-      const primaryId = document.getElementById('primaryDevice').value;
-      const secondaryId = document.getElementById('secondaryDevice').value;
-      // Only overwrite a saved device when the selection still resolves to a
-      // real device in the current list. A stale id (e.g. after a driver or
-      // PipeWire update renamed/removed the device) leaves both dropdowns
-      // pointing at the first option, and this auto-save would then clobber
-      // the button's real settings with that bogus pair.
-      if (devices[primaryId]) {
-        settings.primary = devices[primaryId];
-        settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`)?.label;
-      }
-      if (devices[secondaryId]) {
-        settings.secondary = devices[secondaryId];
-        settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`)?.label;
+
+      if (isGroupedAction()) {
+        saveGroupedDeviceSettings(devices);
+        settings.showTitle = document.getElementById('showTitle').checked;
+      } else {
+        const primaryId = document.getElementById('primaryDevice').value;
+        const secondaryId = document.getElementById('secondaryDevice').value;
+        // Only overwrite a saved device when the selection still resolves to a
+        // real device in the current list. A stale id (e.g. after a driver or
+        // PipeWire update renamed/removed the device) leaves both dropdowns
+        // pointing at the first option, and this auto-save would then clobber
+        // the button's real settings with that bogus pair.
+        if (devices[primaryId]) {
+          settings.primary = devices[primaryId];
+          settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`)?.label;
+        }
+        if (devices[secondaryId]) {
+          settings.secondary = devices[secondaryId];
+          settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`)?.label;
+        }
+        settings.hideDeviceType = document.getElementById('hideDeviceType').checked;
       }
       settings.direction = isInput ? 'input' : 'output';
       if (document.getElementById('allRole').checked) {
@@ -544,7 +808,6 @@
       }
       settings.matchStrategy = document.getElementById('matchStrategy').value;
       settings.hideUnavailable = document.getElementById('hideUnavailable').checked;
-      settings.hideDeviceType = document.getElementById('hideDeviceType').checked;
       console.log(settings);
       $SD.api.setSettings(uuid, settings);
     }

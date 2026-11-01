@@ -82,6 +82,9 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   std::set<std::string> mVisibleContexts;
 
   std::map<std::string, Button> mButtons;
+  // Last title pushed per context, so the plugin only sends setTitle when the
+  // text actually changes (and can clear a title once if it's turned off).
+  std::map<std::string, std::string> mLastTitles;
   DefaultChangeCallbackHandle mCallbackHandle;
   // Cached once at startup - StreamDeckSDK's GetPluginDirectoryPath() only
   // returns a valid path on its first call.
@@ -94,4 +97,13 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   void UpdateState(const std::string& context, const std::string& device = "");
   void FillButtonDeviceInfo(const std::string& context);
   void ApplyIcon(const std::string& context);
+
+  // "Toggle Audio Port": activates the configured main device, cycling through
+  // its ports on repeated presses.
+  void HandlePortToggle(const std::string& context, int previousState);
+  // "Switch Main Audio Device": toggles between the two configured main
+  // devices, keeping each one's last-used port.
+  void HandleMainDeviceSwitch(const std::string& context, int previousState);
+  // Pushes the active device/port name to the key's title (or clears it).
+  void UpdateTitle(const std::string& context);
 };

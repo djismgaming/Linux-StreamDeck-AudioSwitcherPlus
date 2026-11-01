@@ -206,11 +206,20 @@ class Backend {
     }
     // Optimistic update so reads immediately after a set see the new value;
     // the subscription-triggered refresh corrects anything that failed.
+    // A bare sink/source name (no port) means "activate this device without
+    // changing its port". Reusing the *current* device's port name is only
+    // valid when it's the same device; for a different device the port name
+    // belongs to the old one and must not be glued onto the new name.
+    const bool sameDevice = currentDevice == deviceName;
+    const std::string optimisticID
+      = (portName.empty() && sameDevice && !currentPort.empty())
+      ? deviceName + "|" + currentPort
+      : (portName.empty() ? deviceName : id);
     std::scoped_lock lock(mStateMutex);
     if (output) {
-      mDefaultOutput = id;
+      mDefaultOutput = optimisticID;
     } else {
-      mDefaultInput = id;
+      mDefaultInput = optimisticID;
     }
   }
 

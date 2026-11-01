@@ -29,6 +29,36 @@
           "Image": "AudioDevicesIcons/headphones"
         }
       ]
+    },
+    {
+      "SupportedInMultiActions": false,
+      "Icon": "AudioDevicesIcons/headphones",
+      "Name": "Toggle Audio Port",
+      "Tooltip": "Pick a main audio device and cycle through its ports (e.g. Headphones and Line Out on one sound card).",
+      "UUID": "com.morganscruggs.audioswitcherplus.portToggle",
+      "States": [
+        {
+          "Image": "AudioDevicesIcons/headphones"
+        },
+        {
+          "Image": "AudioDevicesIcons/headphones"
+        }
+      ]
+    },
+    {
+      "SupportedInMultiActions": false,
+      "Icon": "AudioDevicesIcons/speaker",
+      "Name": "Switch Main Audio Device",
+      "Tooltip": "Switch between two main audio devices (e.g. a sound card and a monitor), keeping each one's last-used port.",
+      "UUID": "com.morganscruggs.audioswitcherplus.mainDevice",
+      "States": [
+        {
+          "Image": "AudioDevicesIcons/headphones"
+        },
+        {
+          "Image": "AudioDevicesIcons/speaker"
+        }
+      ]
     }
   ],
   "Author": "Morgan Scruggs",

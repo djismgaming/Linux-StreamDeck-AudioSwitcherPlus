@@ -98,6 +98,188 @@ constexpr std::string_view SET_ACTION_ID{
   "com.morganscruggs.audioswitcherplus.set"};
 constexpr std::string_view TOGGLE_ACTION_ID{
   "com.morganscruggs.audioswitcherplus.toggle"};
+constexpr std::string_view PORT_TOGGLE_ACTION_ID{
+  "com.morganscruggs.audioswitcherplus.portToggle"};
+constexpr std::string_view MAIN_DEVICE_ACTION_ID{
+  "com.morganscruggs.audioswitcherplus.mainDevice"};
+
+// A "main device" is a whole sink/source (e.g. a sound card); each of its
+// selectable ports (e.g. "Line Out" / "Headphones") is exposed by
+// AudioDevicesLinux.cpp as its own pseudo-device whose id is
+// "<main device name>|<port name>". These helpers group those pseudo-devices
+// back into the card they belong to.
+
+/** "<sink>|<port>" -> "<sink>"; "<sink>" -> "<sink>". */
+std::string MainDeviceName(const std::string& deviceID) {
+  const auto separator = deviceID.find('|');
+  if (separator == std::string::npos) {
+    return deviceID;
+  }
+  return deviceID.substr(0, separator);
+}
+
+/**
+ * Reverses AddDevice()'s "interfaceName = description + \" - \" + port"
+ * construction, recovering the card's own name from any of its ports.
+ */
+std::string MainDeviceDisplayName(const AudioDeviceInfo& info) {
+  constexpr std::string_view separator {" - "};
+  if (
+    !info.endpointName.empty()
+    && info.interfaceName.size() > info.endpointName.size() + separator.size()
+    && info.interfaceName.compare(
+         info.interfaceName.size() - info.endpointName.size()
+           - separator.size(),
+         separator.size(),
+         separator)
+      == 0) {
+    return info.interfaceName.substr(
+      0,
+      info.interfaceName.size() - info.endpointName.size()
+        - separator.size());
+  }
+  return info.interfaceName.empty() ? info.displayName : info.interfaceName;
+}
+
+/** "Headphones" for a port; the device's own name for a port-less device. */
+std::string DeviceShortName(const AudioDeviceInfo& info) {
+  return info.endpointName.empty() ? info.displayName : info.endpointName;
+}
+
+/** Connected ports of one main device, in display order. */
+std::vector<std::string> ConnectedPortIDs(
+  const std::map<std::string, AudioDeviceInfo>& devices,
+  const std::string& mainName) {
+  std::vector<std::string> out;
+  if (mainName.empty()) {
+    return out;
+  }
+  for (const auto& [id, info] : devices) {
+    if (
+      info.state == AudioDeviceState::CONNECTED
+      && MainDeviceName(id) == mainName) {
+      out.push_back(id);
+    }
+  }
+  std::sort(
+    out.begin(),
+    out.end(),
+    [&devices](const std::string& a, const std::string& b) {
+      const auto na = DeviceShortName(devices.at(a));
+      const auto nb = DeviceShortName(devices.at(b));
+      if (na != nb) {
+        return na < nb;
+      }
+      return a < b;
+    });
+  return out;
+}
+
+/** Display name of a main device, or its raw name if it's not listed. */
+std::string GroupDisplayName(
+  const std::map<std::string, AudioDeviceInfo>& devices,
+  const std::string& mainName) {
+  for (const auto& [id, info] : devices) {
+    if (MainDeviceName(id) == mainName) {
+      return MainDeviceDisplayName(info);
+    }
+  }
+  return mainName;
+}
+
+/** Every device/role slot the button's role covers. */
+std::vector<std::string> ActiveDeviceIDs(const ButtonSettings& settings) {
+  if (settings.role == ButtonRole::ALL) {
+    return {
+      GetDefaultAudioDeviceID(settings.direction, AudioDeviceRole::DEFAULT),
+      GetDefaultAudioDeviceID(
+        settings.direction, AudioDeviceRole::COMMUNICATION),
+    };
+  }
+  return {GetDefaultAudioDeviceID(
+    settings.direction, AudioDeviceRoleFromButtonRole(settings.role))};
+}
+
+/** First active device id whose main device matches, or empty. */
+std::string ActiveDeviceOnMain(
+  const ButtonSettings& settings,
+  const std::string& mainName) {
+  if (mainName.empty()) {
+    return {};
+  }
+  for (const auto& id : ActiveDeviceIDs(settings)) {
+    if (MainDeviceName(id) == mainName) {
+      return id;
+    }
+  }
+  return {};
+}
+
+std::string FirstActiveDeviceID(const ButtonSettings& settings) {
+  for (const auto& id : ActiveDeviceIDs(settings)) {
+    if (!id.empty()) {
+      return id;
+    }
+  }
+  return {};
+}
+
+bool IsActiveOnMainDevice(
+  const ButtonSettings& settings,
+  const std::string& mainName) {
+  return !ActiveDeviceOnMain(settings, mainName).empty();
+}
+
+void SetDeviceForRole(
+  const ButtonSettings& settings,
+  const std::string& deviceID) {
+  if (settings.role == ButtonRole::ALL) {
+    SetDefaultAudioDeviceID(
+      settings.direction, AudioDeviceRole::DEFAULT, deviceID);
+    SetDefaultAudioDeviceID(
+      settings.direction, AudioDeviceRole::COMMUNICATION, deviceID);
+    return;
+  }
+  SetDefaultAudioDeviceID(
+    settings.direction, AudioDeviceRoleFromButtonRole(settings.role), deviceID);
+}
+
+/**
+ * Resolves a saved main-device setting to the live sink/source name. Falls
+ * back to a fuzzy group-name match when the device's PulseAudio name changed
+ * (e.g. a USB card renumbered after a reboot).
+ */
+std::string ResolveMainDeviceName(
+  const ButtonSettings& settings,
+  const std::string& volatileID,
+  const AudioDeviceInfo& stored) {
+  if (volatileID.empty()) {
+    return {};
+  }
+  const auto mainName = MainDeviceName(volatileID);
+  const auto devices = GetAudioDeviceList(settings.direction);
+  const auto known = [&devices](const std::string& name) {
+    for (const auto& [id, info] : devices) {
+      if (MainDeviceName(id) == name) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (known(mainName)) {
+    return mainName;
+  }
+  if (settings.matchStrategy != DeviceMatchStrategy::Fuzzy) {
+    return mainName;
+  }
+  const auto wanted = FuzzifyInterfaceName(MainDeviceDisplayName(stored));
+  for (const auto& [id, info] : devices) {
+    if (FuzzifyInterfaceName(MainDeviceDisplayName(info)) == wanted) {
+      return MainDeviceName(id);
+    }
+  }
+  return mainName;
+}
 
 std::string ToLower(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
@@ -331,6 +513,16 @@ void AudioSwitcherStreamDeckPlugin::KeyUpForAction(
   FillButtonDeviceInfo(inContext);
 
   const auto state = EPLJSONUtils::GetIntByName(inPayload, "state");
+
+  if (inAction == PORT_TOGGLE_ACTION_ID) {
+    HandlePortToggle(inContext, state);
+    return;
+  }
+  if (inAction == MAIN_DEVICE_ACTION_ID) {
+    HandleMainDeviceSwitch(inContext, state);
+    return;
+  }
+
   // this looks inverted - but if state is 0, we want to move to state 1, so
   // we want the secondary devices. if state is 1, we want state 0, so we want
   // the primary device
@@ -394,6 +586,107 @@ void AudioSwitcherStreamDeckPlugin::KeyUpForAction(
     deviceID);
 }
 
+void AudioSwitcherStreamDeckPlugin::HandlePortToggle(
+  const std::string& context,
+  int previousState) {
+  const auto it = mButtons.find(context);
+  if (it == mButtons.end()) {
+    return;
+  }
+  const auto settings = it->second.settings;
+
+  const auto mainName = ResolveMainDeviceName(
+    settings,
+    settings.VolatileMainDeviceID(),
+    settings.mainDevice);
+  const auto devices = GetAudioDeviceList(settings.direction);
+  const auto ports = ConnectedPortIDs(devices, mainName);
+  if (mainName.empty() || ports.empty()) {
+    ESDDebug(
+      "Port toggle: no connected ports for main device '{}'", mainName);
+    // The key's state toggles itself on press; put it back before alerting.
+    mConnectionManager->SetState(previousState, context);
+    mConnectionManager->ShowAlertForContext(context);
+    return;
+  }
+
+  const auto activeID = ActiveDeviceOnMain(settings, mainName);
+  std::string targetID;
+  if (activeID.empty()) {
+    // This main device isn't active yet: activate it without forcing a port
+    // change, so the card keeps whatever jack it was last using. Further
+    // presses then cycle through the ports.
+    targetID = mainName;
+  } else {
+    const auto port = std::find(ports.begin(), ports.end(), activeID);
+    if (port == ports.end()) {
+      targetID = ports.front();
+    } else {
+      const auto index
+        = static_cast<size_t>(std::distance(ports.begin(), port));
+      targetID = ports[(index + 1) % ports.size()];
+    }
+  }
+
+  ESDDebug("Port toggle: setting device to {}", targetID);
+  SetDeviceForRole(settings, targetID);
+  UpdateState(context);
+}
+
+void AudioSwitcherStreamDeckPlugin::HandleMainDeviceSwitch(
+  const std::string& context,
+  int previousState) {
+  const auto it = mButtons.find(context);
+  if (it == mButtons.end()) {
+    return;
+  }
+  const auto settings = it->second.settings;
+  const auto devices = GetAudioDeviceList(settings.direction);
+
+  const auto primaryMain = ResolveMainDeviceName(
+    settings,
+    settings.VolatilePrimaryID(),
+    settings.primaryDevice);
+  const auto secondaryMain = ResolveMainDeviceName(
+    settings,
+    settings.VolatileSecondaryID(),
+    settings.secondaryDevice);
+
+  const auto usable = [&devices](const std::string& mainName) {
+    return !ConnectedPortIDs(devices, mainName).empty();
+  };
+
+  // Switching to a bare sink/source name leaves that device's port alone, so
+  // each main device keeps its last-used port across switches.
+  const bool sameDevice
+    = !primaryMain.empty() && primaryMain == secondaryMain;
+  std::string targetMain;
+  if (!sameDevice && IsActiveOnMainDevice(settings, primaryMain)) {
+    targetMain = secondaryMain;
+  } else if (!sameDevice && IsActiveOnMainDevice(settings, secondaryMain)) {
+    targetMain = primaryMain;
+  } else {
+    targetMain = primaryMain;
+  }
+  if (!usable(targetMain)) {
+    const auto fallback
+      = targetMain == primaryMain ? secondaryMain : primaryMain;
+    if (usable(fallback)) {
+      targetMain = fallback;
+    }
+  }
+  if (!usable(targetMain)) {
+    ESDDebug("Main device switch: neither configured device is available");
+    mConnectionManager->SetState(previousState, context);
+    mConnectionManager->ShowAlertForContext(context);
+    return;
+  }
+
+  ESDDebug("Main device switch: setting default device to {}", targetMain);
+  SetDeviceForRole(settings, targetMain);
+  UpdateState(context);
+}
+
 void AudioSwitcherStreamDeckPlugin::WillAppearForAction(
   const std::string& inAction,
   const std::string& inContext,
@@ -421,7 +714,8 @@ void AudioSwitcherStreamDeckPlugin::FillButtonDeviceInfo(
 
   const auto filledPrimary = FillAudioDeviceInfo(settings.primaryDevice);
   const auto filledSecondary = FillAudioDeviceInfo(settings.secondaryDevice);
-  if (filledPrimary || filledSecondary) {
+  const auto filledMain = FillAudioDeviceInfo(settings.mainDevice);
+  if (filledPrimary || filledSecondary || filledMain) {
     ESDDebug("Backfilling settings to {}", json(settings).dump());
     mConnectionManager->SetSettings(settings, context);
   }
@@ -459,7 +753,9 @@ void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
   }
   const auto& button = it->second;
 
-  if (button.action == SET_ACTION_ID) {
+  if (
+    button.action == SET_ACTION_ID
+    || button.action == PORT_TOGGLE_ACTION_ID) {
     // No explicit choice yet defaults to the headphones icon (works for
     // both input and output buttons) rather than the plugin's built-in
     // generic images.
@@ -489,7 +785,9 @@ void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
     return;
   }
 
-  if (button.action == TOGGLE_ACTION_ID) {
+  if (
+    button.action == TOGGLE_ACTION_ID
+    || button.action == MAIN_DEVICE_ACTION_ID) {
     // The two states represent two different devices, not one device's
     // active/inactive state, so each gets its own icon choice - defaulting
     // to the plugin's original headphones/speaker pairing.
@@ -516,6 +814,53 @@ void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
   }
 }
 
+void AudioSwitcherStreamDeckPlugin::UpdateTitle(const std::string& context) {
+  const auto it = mButtons.find(context);
+  if (it == mButtons.end()) {
+    return;
+  }
+  const auto& button = it->second;
+  if (
+    button.action != PORT_TOGGLE_ACTION_ID
+    && button.action != MAIN_DEVICE_ACTION_ID) {
+    return;
+  }
+  const auto& settings = button.settings;
+
+  std::string title;
+  if (settings.showTitle) {
+    const auto devices = GetAudioDeviceList(settings.direction);
+    if (button.action == PORT_TOGGLE_ACTION_ID) {
+      const auto mainName = ResolveMainDeviceName(
+        settings,
+        settings.VolatileMainDeviceID(),
+        settings.mainDevice);
+      const auto activeID = ActiveDeviceOnMain(settings, mainName);
+      if (!activeID.empty() && devices.contains(activeID)) {
+        title = DeviceShortName(devices.at(activeID));
+      } else {
+        // Inactive: name the card so the key still says what it controls.
+        title = GroupDisplayName(devices, mainName);
+      }
+    } else {
+      const auto activeID = FirstActiveDeviceID(settings);
+      if (!activeID.empty() && devices.contains(activeID)) {
+        title = MainDeviceDisplayName(devices.at(activeID));
+      } else {
+        title = GroupDisplayName(devices, MainDeviceName(activeID));
+      }
+    }
+  }
+
+  auto& last = mLastTitles[context];
+  if (last == title) {
+    return;
+  }
+  last = title;
+  mConnectionManager->SetTitle(
+    title, context, kESDSDKTarget_HardwareAndSoftware);
+}
+
 void AudioSwitcherStreamDeckPlugin::WillDisappearForAction(
   const std::string& inAction,
   const std::string& inContext,
@@ -525,6 +870,7 @@ void AudioSwitcherStreamDeckPlugin::WillDisappearForAction(
   std::scoped_lock lock(mVisibleContextsMutex);
   mVisibleContexts.erase(inContext);
   mButtons.erase(inContext);
+  mLastTitles.erase(inContext);
 }
 
 void AudioSwitcherStreamDeckPlugin::SendToPlugin(
@@ -597,6 +943,35 @@ void AudioSwitcherStreamDeckPlugin::UpdateState(
         ? 0
         : 1,
       context);
+    return;
+  }
+
+  if (action == PORT_TOGGLE_ACTION_ID) {
+    // State 0 = this main device is active (whatever port it's on),
+    // state 1 = some other device is active.
+    const auto mainName = ResolveMainDeviceName(
+      settings,
+      settings.VolatileMainDeviceID(),
+      settings.mainDevice);
+    const auto active
+      = IsActiveOnMainDevice(settings, mainName) ? 0 : 1;
+    mConnectionManager->SetState(active, context);
+    UpdateTitle(context);
+    return;
+  }
+
+  if (action == MAIN_DEVICE_ACTION_ID) {
+    const auto primaryMain = MainDeviceName(primaryID);
+    const auto secondaryMain = MainDeviceName(secondaryID);
+    const auto activeMain = MainDeviceName(activeDevice);
+    if (!primaryMain.empty() && activeMain == primaryMain) {
+      mConnectionManager->SetState(0, context);
+    } else if (!secondaryMain.empty() && activeMain == secondaryMain) {
+      mConnectionManager->SetState(1, context);
+    }
+    // A third device being active is normal, so don't alert here - the title
+    // names whatever is actually active instead.
+    UpdateTitle(context);
     return;
   }
 
