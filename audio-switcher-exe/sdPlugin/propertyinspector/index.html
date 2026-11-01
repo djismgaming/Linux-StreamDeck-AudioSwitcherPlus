@@ -521,10 +521,19 @@
       const devices = isInput ? inputDevices : outputDevices;
       const primaryId = document.getElementById('primaryDevice').value;
       const secondaryId = document.getElementById('secondaryDevice').value;
-      settings.primary = devices[primaryId];
-      settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`).label;
-      settings.secondary = devices[secondaryId];
-      settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`).label;
+      // Only overwrite a saved device when the selection still resolves to a
+      // real device in the current list. A stale id (e.g. after a driver or
+      // PipeWire update renamed/removed the device) leaves both dropdowns
+      // pointing at the first option, and this auto-save would then clobber
+      // the button's real settings with that bogus pair.
+      if (devices[primaryId]) {
+        settings.primary = devices[primaryId];
+        settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`)?.label;
+      }
+      if (devices[secondaryId]) {
+        settings.secondary = devices[secondaryId];
+        settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`)?.label;
+      }
       settings.direction = isInput ? 'input' : 'output';
       if (document.getElementById('allRole').checked) {
         settings.role = 'all';
