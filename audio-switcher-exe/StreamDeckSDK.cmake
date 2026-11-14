@@ -5,6 +5,8 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/fredemmott/StreamDeck-CPPSDK
   GIT_TAG 2652cbddee10bea56f19484ddd074c26e9f179de
   DOWNLOAD_EXTRACT_TIMESTAMP ON
+  # Passes the dialDown and touchTap events on to the plugin - see the script.
+  PATCH_COMMAND "${CMAKE_COMMAND}" "-DSDK_DIR=<SOURCE_DIR>" -P "${CMAKE_CURRENT_LIST_DIR}/patch-streamdecksdk.cmake"
   # Keeps its targets out of the default build and its own install() rules out of this plugin's
   # install - notably its example plugin's, which would install a manifest.json over this one's.
   EXCLUDE_FROM_ALL

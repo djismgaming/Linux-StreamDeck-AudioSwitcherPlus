@@ -1,4 +1,3 @@
-import type { KeyAction } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,23 +20,26 @@ export const PLUGIN_UUID: string = __PLUGIN_UUID__;
 export const IS_DEMO = PLUGIN_UUID.endsWith("-demo");
 
 /**
- * The demo has every feature, but each key only switches devices this many times - a press that actually changes
- * the default device counts; one that changes nothing (already set, or unplugged) doesn't. The count is kept in
- * the key's own settings, so a new key starts afresh (deliberately: making new keys is allowed, just tedious).
+ * The demo has every feature, but each key (and each volume dial) only switches devices this many times - a press
+ * that actually changes the default device counts; one that changes nothing (already set, or unplugged) doesn't.
+ * The count is kept in the key's own settings, so a new key starts afresh (deliberately: making new keys is allowed,
+ * just tedious).
  */
 export const DEMO_SWITCHES_PER_KEY = 10;
 
-/** How many switches the key has left; unlimited (Infinity) in the full version. */
-export function switchesLeft(settings: ButtonSettings): number {
+type DemoSettings = Pick<ButtonSettings, "demoSwitchesUsed">;
+
+/** How many switches the key (or dial) has left; unlimited (Infinity) in the full version. */
+export function switchesLeft(settings: DemoSettings): number {
 	if (!IS_DEMO) return Infinity;
 	return Math.max(0, DEMO_SWITCHES_PER_KEY - (Number(settings.demoSwitchesUsed) || 0));
 }
 
 /**
- * Uses up one of the key's switches, saving the count in its settings (and in `settings`, for redrawing its
- * counter); false if it has none left. Always true in the full version.
+ * Uses up one of the key's (or dial's) switches, saving the count in its settings (and in `settings`, for redrawing
+ * its counter); false if it has none left. Always true in the full version.
  */
-export function useSwitch(action: KeyAction<ButtonSettings>, settings: ButtonSettings): boolean {
+export function useSwitch<T extends DemoSettings>(action: { setSettings(settings: T): Promise<void> }, settings: T): boolean {
 	if (!IS_DEMO) return true;
 	if (switchesLeft(settings) === 0) return false;
 	settings.demoSwitchesUsed = (Number(settings.demoSwitchesUsed) || 0) + 1;

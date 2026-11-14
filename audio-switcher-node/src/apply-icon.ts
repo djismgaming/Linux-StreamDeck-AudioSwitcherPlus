@@ -1,6 +1,7 @@
 import type { KeyAction } from "@elgato/streamdeck";
 import streamDeck from "@elgato/streamdeck";
 import fs from "node:fs";
+import { iconFor } from "./device-icons";
 import { IS_DEMO, switchesLeft } from "./edition";
 import { findIconFile } from "./icon-registry";
 import { recolorPngToDataUri } from "./png-recolor";
@@ -42,17 +43,20 @@ function applyStateImage(action: KeyAction<ButtonSettings>, settings: ButtonSett
  * AudioSwitcherStreamDeckPlugin.cpp. "Set" recolors one icon bright/dark for active/inactive (dark
  * defaults to grey #606060 when unset); "Toggle" uses two different icons, one per device, each with
  * its own optional color (no forced default - an empty color keeps the icon's own original color).
+ * For each device, the icon and the color it doesn't override are the ones picked for that device (see
+ * device-icons.ts), or the key's own until one is - with a Set key still dimmed by its own Off color.
  */
 export function applyIcons(action: KeyAction<ButtonSettings>, kind: ActionKind, settings: ButtonSettings): void {
 	if (kind === "set") {
-		const iconId = settings.icon || "headphones";
-		applyStateImage(action, settings, iconId, settings.iconBrightColor, 0);
+		const { icon, color } = iconFor(settings, settings.primary, { icon: settings.icon, color: settings.iconBrightColor });
+		const iconId = icon || "headphones";
+		applyStateImage(action, settings, iconId, color, 0);
 		applyStateImage(action, settings, iconId, settings.iconDarkColor || "#606060", 1);
 		return;
 	}
 
-	const primaryIconId = settings.primaryIcon || "headphones";
-	const secondaryIconId = settings.secondaryIcon || "speaker";
-	applyStateImage(action, settings, primaryIconId, settings.primaryIconColor, 0);
-	applyStateImage(action, settings, secondaryIconId, settings.secondaryIconColor, 1);
+	const primary = iconFor(settings, settings.primary, { icon: settings.primaryIcon, color: settings.primaryIconColor });
+	const secondary = iconFor(settings, settings.secondary, { icon: settings.secondaryIcon, color: settings.secondaryIconColor });
+	applyStateImage(action, settings, primary.icon || "headphones", primary.color, 0);
+	applyStateImage(action, settings, secondary.icon || "speaker", secondary.color, 1);
 }

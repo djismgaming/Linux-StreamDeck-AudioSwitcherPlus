@@ -6,7 +6,7 @@ StreamDeck-AudioSwitcherPlus is an Elgato Stream Deck plugin for setting the def
 
 ## Two implementations, one plugin
 
-This repo contains two separate, independently-installable builds of the same plugin concept - same feature set (device direction, default/communication/"all" role, fuzzy device matching, custom icons/colors, sound settings keys), different underlying tech:
+This repo contains two separate, independently-installable builds of the same plugin concept - same feature set (device direction, default/communication/"all" role, fuzzy device matching, custom icons/colors, sound settings keys, a Stream Deck + volume dial), different underlying tech:
 
 | | [`audio-switcher-exe/`](audio-switcher-exe/) | [`audio-switcher-node/`](audio-switcher-node/) |
 |---|---|---|
@@ -22,11 +22,13 @@ Shared assets (the button icons, the property inspector, and the `VERSION` file 
 
 ## Demo version
 
-The Node version also builds as a free demo - only the Node version, since it's the one published on the Elgato Marketplace (the exe can't be signed). The demo is a separate plugin with its own UUID (`com.morgan-scruggs.audioswitcherplus-node-demo`), so it installs alongside the full version. It has every feature of the full version, but each key only switches devices **10 times**:
+The Node version also builds as a free demo - only the Node version, since it's the one published on the Elgato Marketplace (the exe can't be signed). The demo is a separate plugin with its own UUID (`com.morgan-scruggs.audioswitcherplus-node-demo`), so it installs alongside the full version. It has every feature of the full version, but each key (and each volume dial) only switches devices **10 times**:
 
 - Only a press that actually changes the default device counts - one that changes nothing (the device is already set, or unplugged) doesn't. Once a key has none left, it shows the alert instead of switching.
 - The count is kept in each key's own settings (`demoSwitchesUsed`, see `useSwitch()` in `audio-switcher-node/src/edition.ts`), so a new key starts at 10 - deliberately: making new keys is allowed, just tedious enough to make buying worthwhile. A copied key keeps its count.
 - Every demo key shows how many it has left, as a red badge in its bottom-right corner, redrawn after each switch; the property inspector's demo note shows the same for the key being edited.
+- The volume dial counts the devices it switches to from its touchscreen the same way, and shows how many it has left in the corner of its screen while a device is being picked, as well as in its demo note. Once it has none left, tapping its screen shows the alert.
+
 The limit is meant to make paying easier than not, not to be tamper-proof: anyone can build the full version from this repo.
 
 `npm run build:demo` builds it (see [the Node README](audio-switcher-node/README.md#building)). CI packages and releases it with the full versions.

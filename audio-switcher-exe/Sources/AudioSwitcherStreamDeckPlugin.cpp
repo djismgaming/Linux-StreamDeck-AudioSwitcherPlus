@@ -35,6 +35,7 @@ LICENSE file.
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -44,6 +45,7 @@ LICENSE file.
 #include <optional>
 #include <set>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _MSC_VER
@@ -51,12 +53,15 @@ LICENSE file.
 #endif
 #include <Windows.h>
 #include <ShlObj.h>
+#include <mmdeviceapi.h>
 #include <shellapi.h>
+#include <wrl/implements.h>
 
 #include "audio_json.h"
 
 using namespace FredEmmott::Audio;
 using json = nlohmann::json;
+using Microsoft::WRL::ComPtr;
 
 namespace {
 
@@ -162,6 +167,13 @@ constexpr std::string_view SOUND_CONTROL_PANEL_ACTION_ID{
   "com.morganscruggs.audioswitcherplus.soundcontrolpanel"};
 constexpr std::string_view SOUND_SETTINGS_ACTION_ID{
   "com.morganscruggs.audioswitcherplus.soundsettings"};
+// A Stream Deck + dial that turns the volume of the default (or
+// communications) device up and down, and mutes it.
+constexpr std::string_view VOLUME_ACTION_ID{
+  "com.morganscruggs.audioswitcherplus.volume"};
+
+// The dial's icon and bar while muted, or without a device to show.
+constexpr double DIMMED_OPACITY = 0.4;
 
 // Windows' System32 folder; empty if it can't be found.
 std::wstring SystemDirectory() {
@@ -475,6 +487,139 @@ bool FillAudioDeviceInfo(AudioDeviceInfo& di) {
   return true;
 }
 
+std::wstring Utf8ToUtf16(const std::string& utf8) {
+  if (utf8.empty()) {
+    return {};
+  }
+  const auto size = static_cast<int>(utf8.size());
+  const auto length
+    = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, nullptr, 0);
+  std::wstring utf16(length, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, utf16.data(), length);
+  return utf16;
+}
+
+// A device's volume control; null if Windows can't find it. Activated afresh
+// each time a dial follows a device, rather than kept for good as
+// AudioDeviceLib keeps its own: one activated before the device was unplugged
+// isn't to be relied on once it's plugged back in.
+ComPtr<IAudioEndpointVolume> ActivateEndpointVolume(
+  const std::string& deviceID) {
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  ComPtr<IMMDevice> device;
+  ComPtr<IAudioEndpointVolume> endpoint;
+  if (
+    FAILED(CoCreateInstance(
+      __uuidof(MMDeviceEnumerator),
+      nullptr,
+      CLSCTX_ALL,
+      IID_PPV_ARGS(&enumerator)))
+    || FAILED(enumerator->GetDevice(Utf8ToUtf16(deviceID).c_str(), &device))
+    || FAILED(device->Activate(
+      __uuidof(IAudioEndpointVolume),
+      CLSCTX_ALL,
+      nullptr,
+      reinterpret_cast<void**>(endpoint.GetAddressOf())))) {
+    return nullptr;
+  }
+  return endpoint;
+}
+
+// A device's master volume (0-1) and whether it's muted, as Windows reports
+// them.
+struct DeviceVolume {
+  float scalar {};
+  bool muted {};
+};
+
+std::optional<DeviceVolume> ReadVolume(IAudioEndpointVolume* endpoint) {
+  float scalar {};
+  BOOL muted {};
+  if (
+    !endpoint || FAILED(endpoint->GetMasterVolumeLevelScalar(&scalar))
+    || FAILED(endpoint->GetMute(&muted)) || !std::isfinite(scalar)) {
+    return std::nullopt;
+  }
+  return DeviceVolume {scalar, muted != FALSE};
+}
+
+// The volume as Windows shows it, a whole percentage.
+int VolumePercent(const float scalar) {
+  return std::clamp(static_cast<int>(std::lround(scalar * 100)), 0, 100);
+}
+
+// Calls `onChange` whenever the device it's registered with changes volume or
+// mute - on a thread of Windows'.
+class VolumeChangeCallback : public Microsoft::WRL::RuntimeClass<
+                               Microsoft::WRL::RuntimeClassFlags<
+                                 Microsoft::WRL::ClassicCom>,
+                               IAudioEndpointVolumeCallback> {
+ public:
+  explicit VolumeChangeCallback(std::function<void()> onChange)
+    : mOnChange(std::move(onChange)) {
+  }
+
+  HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override {
+    // Must not throw back into Windows.
+    try {
+      mOnChange();
+    } catch (...) {
+    }
+    return S_OK;
+  }
+
+ private:
+  std::function<void()> mOnChange;
+};
+
+// The device's name as the dial's title shows it, without the "2- " Windows
+// puts in front of a renumbered device.
+std::string DialDeviceName(
+  const AudioDeviceInfo& device,
+  const DialNameFormat format) {
+  const auto& name = format == DialNameFormat::ENDPOINT_NAME
+    ? device.endpointName
+    : device.interfaceName;
+  return FuzzifyInterface(name.empty() ? device.displayName : name);
+}
+
+// How long picking a device on a dial's touchscreen lasts without a turn or a
+// tap before it goes back to the volume, switching nothing.
+constexpr auto SELECT_TIMEOUT = std::chrono::seconds(10);
+
+// The touchscreen while picking a device (shared/layouts/), and the one for
+// the volume, as in the manifest.
+constexpr std::string_view SELECT_LAYOUT {"layouts/select-device.json"};
+constexpr std::string_view VOLUME_LAYOUT {"$B1"};
+
+// The devices a dial can switch to: its direction's connected ones, by name.
+std::vector<AudioDeviceInfo> SelectableDevices(
+  const AudioDeviceDirection direction) {
+  std::vector<AudioDeviceInfo> devices;
+  for (const auto& [id, device]: GetAudioDeviceList(direction)) {
+    if (device.state == AudioDeviceState::CONNECTED) {
+      devices.push_back(device);
+    }
+  }
+  std::ranges::sort(devices, {}, [](const AudioDeviceInfo& device) {
+    return FuzzifyInterface(device.displayName);
+  });
+  return devices;
+}
+
+// A device's name among those to pick from: as the dial's title shows it, or
+// its device name if another's looks the same.
+std::string SelectionName(
+  const AudioDeviceInfo& device,
+  const std::vector<AudioDeviceInfo>& devices,
+  const DialNameFormat format) {
+  const auto name = DialDeviceName(device, format);
+  const auto shared = std::ranges::any_of(devices, [&](const auto& other) {
+    return other.id != device.id && DialDeviceName(other, format) == name;
+  });
+  return shared ? DialDeviceName(device, DialNameFormat::INTERFACE_NAME) : name;
+}
+
 }// namespace
 
 AudioSwitcherStreamDeckPlugin::AudioSwitcherStreamDeckPlugin() {
@@ -502,6 +647,16 @@ void AudioSwitcherStreamDeckPlugin::OnDefaultDeviceChanged(
   AudioDeviceDirection direction,
   AudioDeviceRole role,
   const std::string& device) {
+  // On a thread of its own: this notification's thread mustn't release the
+  // last reference to the devices that opens.
+  std::thread([this, direction, role] {
+    const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    FollowDefaultDevices(direction, role);
+    if (SUCCEEDED(com)) {
+      CoUninitialize();
+    }
+  }).detach();
+
   std::scoped_lock lock(mButtonsMutex);
   for (const auto& [context, button] : mButtons) {
     if (!button.settings.bothDirections
@@ -644,6 +799,10 @@ void AudioSwitcherStreamDeckPlugin::WillAppearForAction(
     ApplySoundKeyIcon(inAction, inContext);
     return;
   }
+  if (inAction == VOLUME_ACTION_ID) {
+    DialWillAppear(inContext, inPayload);
+    return;
+  }
   std::scoped_lock lock(mButtonsMutex);
   auto& button = mButtons[inContext];
   button = {inAction, inContext};
@@ -683,6 +842,22 @@ void AudioSwitcherStreamDeckPlugin::FillButtonDeviceInfo(
 }
 
 namespace {
+// The icon as a base64 PNG, recolored unless `hexColor` is empty; empty if
+// there's no such icon.
+std::string IconAsBase64(
+  const std::string& iconsDirectory,
+  const std::string& iconID,
+  const std::string& hexColor) {
+  const auto file = FindIconFile(iconsDirectory, iconID);
+  if (!file) {
+    return {};
+  }
+
+  const auto color = ParseHexColor(hexColor);
+  return color ? RecolorPngAsBase64(ReadFileBytes(*file), *color)
+               : ReadFileAsBase64(*file);
+}
+
 void ApplyStateImage(
   ESDConnectionManager* connectionManager,
   const std::string& iconsDirectory,
@@ -690,20 +865,27 @@ void ApplyStateImage(
   const std::string& hexColor,
   const std::string& context,
   int state) {
-  const auto file = FindIconFile(iconsDirectory, iconID);
-  if (!file) {
-    return;
-  }
-
-  const auto color = ParseHexColor(hexColor);
-  const auto base64Image = color
-    ? RecolorPngAsBase64(ReadFileBytes(*file), *color)
-    : ReadFileAsBase64(*file);
+  const auto base64Image = IconAsBase64(iconsDirectory, iconID, hexColor);
   if (base64Image.empty()) {
     return;
   }
   connectionManager->SetImage(
     base64Image, context, kESDSDKTarget_HardwareAndSoftware, state);
+}
+
+// The dial's icon as a data URI, recolored if a color's chosen: a speaker for
+// an output and a mic for an input, unless another is picked. Empty if there's
+// no such icon.
+std::string DialIcon(
+  const std::string& iconsDirectory,
+  const AudioDeviceDirection direction,
+  const IconChoice& choice) {
+  const auto iconID = !choice.icon.empty() ? choice.icon
+    : direction == AudioDeviceDirection::INPUT ? std::string {"mic"}
+                                               : std::string {"speaker"};
+  const auto base64Image = IconAsBase64(iconsDirectory, iconID, choice.color);
+  return base64Image.empty() ? std::string {}
+                             : "data:image/png;base64," + base64Image;
 }
 }// namespace
 
@@ -713,27 +895,36 @@ void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
     return;
   }
   const auto& button = it->second;
+  const auto& settings = button.settings;
+  // For each device, the icon and the color the key doesn't override are the
+  // ones picked for that device (see DeviceIcons.h) - until they are, the
+  // device's default icon and the key's own color - with a "Set" key still
+  // dimmed by its own Off color.
+  const auto choose = [&](const AudioDeviceInfo& device, IconChoice own) {
+    return ChooseIcon(
+      DeviceIconFor(DeviceIconKey(device)),
+      DefaultDeviceIcon(device),
+      settings.overrideDeviceIcons,
+      settings.overrideDeviceColors,
+      std::move(own));
+  };
 
   if (button.action == SET_ACTION_ID) {
+    const auto choice = choose(
+      settings.primaryDevice, {settings.icon, settings.iconBrightColor});
     // No explicit choice yet defaults to the headphones icon (works for
     // both input and output buttons) rather than the plugin's built-in
     // generic images.
-    const auto& iconID = button.settings.icon.empty()
-      ? std::string {"headphones"}
-      : button.settings.icon;
+    const auto& iconID
+      = choice.icon.empty() ? std::string {"headphones"} : choice.icon;
     ApplyStateImage(
-      mConnectionManager,
-      mIconsDirectory,
-      iconID,
-      button.settings.iconBrightColor,
-      context,
-      0);
+      mConnectionManager, mIconsDirectory, iconID, choice.color, context, 0);
     // Reuses the same artwork for the inactive state rather than a
     // separate dark image file, recolored neutral grey by default so it
     // still reads as "dimmed" without needing per-color dark art.
-    const auto& darkColor = button.settings.iconDarkColor.empty()
+    const auto& darkColor = settings.iconDarkColor.empty()
       ? std::string {"#606060"}
-      : button.settings.iconDarkColor;
+      : settings.iconDarkColor;
     ApplyStateImage(
       mConnectionManager,
       mIconsDirectory,
@@ -748,27 +939,41 @@ void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
     // The two states represent two different devices, not one device's
     // active/inactive state, so each gets its own icon choice - defaulting
     // to the plugin's original headphones/speaker pairing.
-    const auto& primaryIconID = button.settings.primaryIcon.empty()
-      ? std::string {"headphones"}
-      : button.settings.primaryIcon;
-    const auto& secondaryIconID = button.settings.secondaryIcon.empty()
-      ? std::string {"speaker"}
-      : button.settings.secondaryIcon;
+    const auto primary = choose(
+      settings.primaryDevice,
+      {settings.primaryIcon, settings.primaryIconColor});
+    const auto secondary = choose(
+      settings.secondaryDevice,
+      {settings.secondaryIcon, settings.secondaryIconColor});
+    const auto& primaryIconID
+      = primary.icon.empty() ? std::string {"headphones"} : primary.icon;
+    const auto& secondaryIconID
+      = secondary.icon.empty() ? std::string {"speaker"} : secondary.icon;
     ApplyStateImage(
       mConnectionManager,
       mIconsDirectory,
       primaryIconID,
-      button.settings.primaryIconColor,
+      primary.color,
       context,
       0);
     ApplyStateImage(
       mConnectionManager,
       mIconsDirectory,
       secondaryIconID,
-      button.settings.secondaryIconColor,
+      secondary.color,
       context,
       1);
   }
+}
+
+std::optional<DeviceIcon> AudioSwitcherStreamDeckPlugin::DeviceIconFor(
+  const std::string& key) {
+  std::scoped_lock lock(mDeviceIconsMutex);
+  const auto it = mDeviceIcons.find(key);
+  if (it == mDeviceIcons.end()) {
+    return std::nullopt;
+  }
+  return it->second;
 }
 
 std::string AudioSwitcherStreamDeckPlugin::SoundKeyImageFor(
@@ -805,6 +1010,10 @@ void AudioSwitcherStreamDeckPlugin::WillDisappearForAction(
   const std::string& inContext,
   const json& inPayload,
   const std::string& inDeviceID) {
+  if (inAction == VOLUME_ACTION_ID) {
+    DialWillDisappear(inContext);
+    return;
+  }
   std::scoped_lock lock(mButtonsMutex);
   mButtons.erase(inContext);
 }
@@ -822,6 +1031,15 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
   if (event == "getDeviceList") {
     const auto outputList = GetAudioDeviceList(AudioDeviceDirection::OUTPUT);
     const auto inputList = GetAudioDeviceList(AudioDeviceDirection::INPUT);
+    // Which device each direction and role has now - the one a dial follows,
+    // whose icon its property inspector shows first.
+    const auto defaultIDs = [](const AudioDeviceDirection direction) {
+      return json({
+        {"default", GetDefaultAudioDeviceID(direction, AudioDeviceRole::DEFAULT)},
+        {"communication",
+         GetDefaultAudioDeviceID(direction, AudioDeviceRole::COMMUNICATION)},
+      });
+    };
     mConnectionManager->SendToPropertyInspector(
       inAction,
       inContext,
@@ -829,6 +1047,11 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
         {"event", event},
         {"outputDevices", outputList},
         {"inputDevices", inputList},
+        {"defaultDeviceIds",
+         {
+           {"output", defaultIDs(AudioDeviceDirection::OUTPUT)},
+           {"input", defaultIDs(AudioDeviceDirection::INPUT)},
+         }},
       }));
     return;
   }
@@ -943,7 +1166,9 @@ void AudioSwitcherStreamDeckPlugin::UpdateState(
 void AudioSwitcherStreamDeckPlugin::DeviceDidConnect(
   const std::string& inDeviceID,
   const json& inDeviceInfo) {
-  // Nothing to do
+  // Stream Deck sends this for each of its devices as the plugin starts - the
+  // time to read the device icons (see DidReceiveGlobalSettings).
+  mConnectionManager->GetGlobalSettings();
 }
 
 void AudioSwitcherStreamDeckPlugin::DeviceDidDisconnect(
@@ -953,6 +1178,37 @@ void AudioSwitcherStreamDeckPlugin::DeviceDidDisconnect(
 
 void AudioSwitcherStreamDeckPlugin::DidReceiveGlobalSettings(
   const json& inPayload) {
+  // The property inspector picks the device icons, and keeps them here.
+  auto icons = DeviceIconsFromGlobalSettings(
+    inPayload.contains("settings") ? inPayload.at("settings") : json {});
+  {
+    std::scoped_lock lock(mDeviceIconsMutex);
+    // It keeps its own options here too, such as "Show help text" - nothing
+    // to redraw for those.
+    if (icons == mDeviceIcons) {
+      return;
+    }
+    mDeviceIcons = std::move(icons);
+  }
+  {
+    std::scoped_lock lock(mButtonsMutex);
+    for (const auto& [context, button]: mButtons) {
+      if (
+        !button.settings.overrideDeviceIcons
+        || !button.settings.overrideDeviceColors) {
+        ApplyIcon(context);
+      }
+    }
+  }
+  std::scoped_lock lock(mDialsMutex);
+  for (auto& [context, dial]: mDials) {
+    if (
+      !dial.settings.overrideDeviceIcons
+      || !dial.settings.overrideDeviceColors) {
+      UpdateDialIcon(dial);
+      RenderDial(dial);
+    }
+  }
 }
 
 void AudioSwitcherStreamDeckPlugin::DidReceiveSettings(
@@ -961,4 +1217,416 @@ void AudioSwitcherStreamDeckPlugin::DidReceiveSettings(
   const json& inPayload,
   const std::string& inDeviceID) {
   WillAppearForAction(inAction, inContext, inPayload, inDeviceID);
+}
+
+void AudioSwitcherStreamDeckPlugin::DialRotateForAction(
+  const std::string& inAction,
+  const std::string& inContext,
+  const json& inPayload,
+  const std::string& inDeviceID) {
+  if (inAction != VOLUME_ACTION_ID) {
+    return;
+  }
+  const auto ticks = EPLJSONUtils::GetIntByName(inPayload, "ticks");
+  ComPtr<IAudioEndpointVolume> endpoint;
+  int step {};
+  {
+    std::scoped_lock lock(mDialsMutex);
+    if (const auto it = mDials.find(inContext); it != mDials.end()) {
+      // While a device is being picked, turning goes through the devices.
+      if (it->second.selection) {
+        MoveSelection(it->second, ticks);
+        return;
+      }
+      endpoint = it->second.watch.endpoint;
+      step = it->second.settings.volumeStep;
+    }
+  }
+  // Set without holding mDialsMutex, which the change's callbacks take.
+  const auto volume = ReadVolume(endpoint.Get());
+  if (!volume) {
+    mConnectionManager->ShowAlertForContext(inContext);
+    return;
+  }
+  // In whole steps from the volume Windows shows, and - like Windows' own
+  // volume keys - unmuting.
+  const auto percent
+    = std::clamp(VolumePercent(volume->scalar) + ticks * step, 0, 100);
+  endpoint->SetMasterVolumeLevelScalar(percent / 100.0f, nullptr);
+  endpoint->SetMute(FALSE, nullptr);
+  RenderDial(inContext);
+}
+
+void AudioSwitcherStreamDeckPlugin::DialDownForAction(
+  const std::string& inAction,
+  const std::string& inContext,
+  const json& inPayload,
+  const std::string& inDeviceID) {
+  if (inAction != VOLUME_ACTION_ID) {
+    return;
+  }
+  if (IsSelecting(inContext)) {
+    SwitchToSelected(inContext);
+  } else {
+    ToggleDialMute(inContext);
+  }
+}
+
+// Tapping the touchscreen starts picking another device, and tapping it again
+// (or pressing the dial) switches to the one shown.
+void AudioSwitcherStreamDeckPlugin::TouchTapForAction(
+  const std::string& inAction,
+  const std::string& inContext,
+  const json& inPayload,
+  const std::string& inDeviceID) {
+  if (inAction != VOLUME_ACTION_ID) {
+    return;
+  }
+  if (IsSelecting(inContext)) {
+    SwitchToSelected(inContext);
+  } else {
+    StartSelecting(inContext);
+  }
+}
+
+void AudioSwitcherStreamDeckPlugin::ToggleDialMute(const std::string& context) {
+  ComPtr<IAudioEndpointVolume> endpoint;
+  {
+    std::scoped_lock lock(mDialsMutex);
+    if (const auto it = mDials.find(context); it != mDials.end()) {
+      endpoint = it->second.watch.endpoint;
+    }
+  }
+  const auto volume = ReadVolume(endpoint.Get());
+  if (!volume) {
+    mConnectionManager->ShowAlertForContext(context);
+    return;
+  }
+  endpoint->SetMute(volume->muted ? FALSE : TRUE, nullptr);
+  RenderDial(context);
+}
+
+void AudioSwitcherStreamDeckPlugin::DialWillAppear(
+  const std::string& context,
+  const json& payload) {
+  VolumeWatch replaced;
+  {
+    std::scoped_lock lock(mDialsMutex);
+    auto& dial = mDials[context];
+    dial.context = context;
+    dial.settings = payload.contains("settings")
+      ? payload.at("settings").get<DialSettings>()
+      : DialSettings {};
+    // New settings end a pick under way - and Stream Deck keeps a layout it
+    // was given, even through a restart of the plugin mid-pick.
+    dial.selection.reset();
+    mConnectionManager->SetFeedbackLayout(std::string {VOLUME_LAYOUT}, context);
+    replaced = FollowDefaultDevice(dial);
+  }
+  Unwatch(replaced);
+}
+
+void AudioSwitcherStreamDeckPlugin::DialWillDisappear(
+  const std::string& context) {
+  VolumeWatch watch;
+  {
+    std::scoped_lock lock(mDialsMutex);
+    const auto it = mDials.find(context);
+    if (it == mDials.end()) {
+      return;
+    }
+    watch = std::move(it->second.watch);
+    mDials.erase(it);
+  }
+  Unwatch(watch);
+}
+
+void AudioSwitcherStreamDeckPlugin::FollowDefaultDevices(
+  const AudioDeviceDirection direction,
+  const AudioDeviceRole role) {
+  std::vector<VolumeWatch> replaced;
+  {
+    std::scoped_lock lock(mDialsMutex);
+    for (auto& [context, dial]: mDials) {
+      if (
+        dial.settings.direction == direction
+        && AudioDeviceRoleFromButtonRole(dial.settings.role) == role) {
+        replaced.push_back(FollowDefaultDevice(dial));
+      }
+    }
+  }
+  for (const auto& watch: replaced) {
+    Unwatch(watch);
+  }
+}
+
+AudioSwitcherStreamDeckPlugin::VolumeWatch
+AudioSwitcherStreamDeckPlugin::FollowDefaultDevice(Dial& dial) {
+  auto replaced = std::exchange(dial.watch, {});
+  // ALL follows the default device.
+  dial.deviceID = GetDefaultAudioDeviceID(
+    dial.settings.direction, AudioDeviceRoleFromButtonRole(dial.settings.role));
+  dial.deviceName.clear();
+  dial.deviceIconKey.clear();
+  dial.deviceDefaultIcon.clear();
+  if (!dial.deviceID.empty()) {
+    const auto devices = GetAudioDeviceList(dial.settings.direction);
+    if (const auto it = devices.find(dial.deviceID); it != devices.end()) {
+      dial.deviceName = DialDeviceName(it->second, dial.settings.nameFormat);
+      dial.deviceIconKey = DeviceIconKey(it->second);
+      dial.deviceDefaultIcon = DefaultDeviceIcon(it->second);
+    }
+    dial.watch.endpoint = ActivateEndpointVolume(dial.deviceID);
+  }
+  // It can show its device's icon.
+  UpdateDialIcon(dial);
+  if (dial.watch.endpoint) {
+    // Redraws with the volume as it is by then rather than as the change left
+    // it: the change from a dial turned quickly can be reported after the next
+    // one's been drawn.
+    auto callback = Microsoft::WRL::Make<VolumeChangeCallback>(
+      [this, context = dial.context] { RenderDial(context); });
+    if (
+      callback
+      && SUCCEEDED(
+        dial.watch.endpoint->RegisterControlChangeNotify(callback.Get()))) {
+      dial.watch.callback = callback;
+    }
+  }
+  RenderDial(dial);
+  return replaced;
+}
+
+void AudioSwitcherStreamDeckPlugin::Unwatch(const VolumeWatch& watch) {
+  if (watch.endpoint && watch.callback) {
+    watch.endpoint->UnregisterControlChangeNotify(watch.callback.Get());
+  }
+}
+
+std::string AudioSwitcherStreamDeckPlugin::DialIconFor(
+  const DialSettings& settings,
+  const std::string& deviceIconKey,
+  const std::string& deviceDefaultIcon) {
+  // Its own icon and color, or - for each it doesn't override - the device's:
+  // the ones picked for it, or until they are, its default icon and the dial's
+  // own color.
+  const auto choice = ChooseIcon(
+    DeviceIconFor(deviceIconKey),
+    deviceDefaultIcon,
+    settings.overrideDeviceIcons,
+    settings.overrideDeviceColors,
+    {settings.icon, settings.iconColor});
+  return DialIcon(mIconsDirectory, settings.direction, choice);
+}
+
+void AudioSwitcherStreamDeckPlugin::UpdateDialIcon(Dial& dial) {
+  dial.icon
+    = DialIconFor(dial.settings, dial.deviceIconKey, dial.deviceDefaultIcon);
+}
+
+bool AudioSwitcherStreamDeckPlugin::IsSelecting(const std::string& context) {
+  std::scoped_lock lock(mDialsMutex);
+  const auto it = mDials.find(context);
+  return it != mDials.end() && it->second.selection.has_value();
+}
+
+void AudioSwitcherStreamDeckPlugin::StartSelecting(const std::string& context) {
+  unsigned session {};
+  {
+    std::scoped_lock lock(mDialsMutex);
+    const auto it = mDials.find(context);
+    if (it == mDials.end()) {
+      return;
+    }
+    auto& dial = it->second;
+    const auto devices = SelectableDevices(dial.settings.direction);
+    if (devices.empty()) {
+      mConnectionManager->ShowAlertForContext(context);
+      return;
+    }
+    // From the device it follows now.
+    const auto current
+      = std::ranges::find(devices, dial.deviceID, &AudioDeviceInfo::id);
+    session = ++mSelectionSessions;
+    dial.selection.emplace().session = session;
+    mConnectionManager->SetFeedbackLayout(std::string {SELECT_LAYOUT}, context);
+    Select(
+      dial,
+      devices,
+      current == devices.end()
+        ? 0
+        : static_cast<size_t>(current - devices.begin()));
+  }
+  std::thread([this, context, session] {
+    WatchSelection(context, session);
+  }).detach();
+}
+
+void AudioSwitcherStreamDeckPlugin::MoveSelection(Dial& dial, const int ticks) {
+  const auto devices = SelectableDevices(dial.settings.direction);
+  if (devices.empty()) {
+    StopSelecting(dial);
+    return;
+  }
+  // Round and round, a device per tick.
+  const auto it = std::ranges::find(
+    devices, dial.selection->deviceID, &AudioDeviceInfo::id);
+  const auto count = static_cast<int>(devices.size());
+  const auto index
+    = it == devices.end() ? 0 : static_cast<int>(it - devices.begin());
+  const auto next = ((index + ticks) % count + count) % count;
+  Select(dial, devices, static_cast<size_t>(next));
+}
+
+// Shows one of `devices` as the one to switch to, until a while without a turn
+// or a tap (see WatchSelection).
+void AudioSwitcherStreamDeckPlugin::Select(
+  Dial& dial,
+  const std::vector<AudioDeviceInfo>& devices,
+  const size_t index) {
+  const auto& device = devices.at(index);
+  auto& selection = *dial.selection;
+  selection.deviceID = device.id;
+  selection.name = SelectionName(device, devices, dial.settings.nameFormat);
+  selection.icon = SelectionIcon(dial, device);
+  // The devices a turn either way would show.
+  const auto count = devices.size();
+  selection.previousIcon = count > 1
+    ? SelectionIcon(dial, devices.at((index + count - 1) % count))
+    : std::string {};
+  selection.nextIcon = count > 1
+    ? SelectionIcon(dial, devices.at((index + 1) % count))
+    : std::string {};
+  selection.deadline = std::chrono::steady_clock::now() + SELECT_TIMEOUT;
+  RenderDial(dial);
+}
+
+// A device's icon while picking: the one picked for the device, even if the
+// dial has its own (its own is for whichever it follows, and would make every
+// device look alike), or its own until one is.
+std::string AudioSwitcherStreamDeckPlugin::SelectionIcon(
+  Dial& dial,
+  const AudioDeviceInfo& device) {
+  auto& icons = dial.selection->icons;
+  if (const auto it = icons.find(device.id); it != icons.end()) {
+    return it->second;
+  }
+  auto settings = dial.settings;
+  settings.overrideDeviceIcons = false;
+  settings.overrideDeviceColors = false;
+  return icons[device.id]
+    = DialIconFor(settings, DeviceIconKey(device), DefaultDeviceIcon(device));
+}
+
+void AudioSwitcherStreamDeckPlugin::StopSelecting(Dial& dial) {
+  dial.selection.reset();
+  mConnectionManager->SetFeedbackLayout(
+    std::string {VOLUME_LAYOUT}, dial.context);
+  RenderDial(dial);
+}
+
+// Makes the device being picked the device for the dial's role (or both),
+// unless it already is, and goes back to the volume - which then follows it,
+// as for a key's switch (see OnDefaultDeviceChanged).
+void AudioSwitcherStreamDeckPlugin::SwitchToSelected(
+  const std::string& context) {
+  std::string deviceID;
+  AudioDeviceDirection direction {};
+  ButtonRole role {};
+  {
+    std::scoped_lock lock(mDialsMutex);
+    const auto it = mDials.find(context);
+    if (it == mDials.end() || !it->second.selection) {
+      return;
+    }
+    auto& dial = it->second;
+    deviceID = dial.selection->deviceID;
+    direction = dial.settings.direction;
+    role = dial.settings.role;
+    StopSelecting(dial);
+  }
+  // Set without holding mDialsMutex, which following the change takes.
+  if (GetAudioDeviceState(deviceID) != AudioDeviceState::CONNECTED) {
+    mConnectionManager->ShowAlertForContext(context);
+    return;
+  }
+  if (!IsActiveForRole(direction, role, deviceID)) {
+    SetDefaultForRole(direction, role, deviceID);
+  }
+}
+
+// Ends a pick that's gone a while without a turn or a tap, switching nothing.
+void AudioSwitcherStreamDeckPlugin::WatchSelection(
+  const std::string& context,
+  const unsigned session) {
+  const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  while (true) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    std::scoped_lock lock(mDialsMutex);
+    const auto it = mDials.find(context);
+    if (
+      it == mDials.end() || !it->second.selection
+      || it->second.selection->session != session) {
+      break;
+    }
+    if (std::chrono::steady_clock::now() >= it->second.selection->deadline) {
+      StopSelecting(it->second);
+      break;
+    }
+  }
+  if (SUCCEEDED(com)) {
+    CoUninitialize();
+  }
+}
+
+void AudioSwitcherStreamDeckPlugin::RenderDial(const std::string& context) {
+  std::scoped_lock lock(mDialsMutex);
+  if (const auto it = mDials.find(context); it != mDials.end()) {
+    RenderDial(it->second);
+  }
+}
+
+void AudioSwitcherStreamDeckPlugin::RenderDial(const Dial& dial) {
+  if (dial.selection) {
+    // While picking a device, in its own layout
+    // (shared/layouts/select-device.json): its name across the top and its
+    // icon, large, in the middle, between the icons of the devices a turn
+    // either way would show. (The demo's count isn't needed: there's no exe
+    // demo.)
+    const auto pixmap = [](const std::string& icon) {
+      return icon.empty() ? json {{"enabled", false}}
+                          : json {{"value", icon}, {"enabled", true}};
+    };
+    const auto& selection = *dial.selection;
+    mConnectionManager->SetFeedback(
+      {
+        {"title", selection.name},
+        {"icon", pixmap(selection.icon)},
+        {"previous", pixmap(selection.previousIcon)},
+        {"next", pixmap(selection.nextIcon)},
+        {"count", ""},
+      },
+      dial.context);
+    return;
+  }
+  const auto volume = ReadVolume(dial.watch.endpoint.Get());
+  const auto percent = volume ? VolumePercent(volume->scalar) : 0;
+  const auto opacity = volume && !volume->muted ? 1.0 : DIMMED_OPACITY;
+  std::string value;
+  if (volume) {
+    value = volume->muted ? std::string {"Muted"} : std::format("{}%", percent);
+  }
+  json icon = {{"opacity", opacity}};
+  if (!dial.icon.empty()) {
+    icon["value"] = dial.icon;
+  }
+  mConnectionManager->SetFeedback(
+    {
+      {"title",
+       dial.deviceName.empty() ? std::string {"No device"} : dial.deviceName},
+      {"icon", icon},
+      {"value", value},
+      {"indicator", {{"value", percent}, {"opacity", opacity}}},
+    },
+    dial.context);
 }

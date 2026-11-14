@@ -55,6 +55,30 @@
           "Image": "SettingsIcons/sound-settings"
         }
       ]
+    },
+    {
+      "SupportedInMultiActions": false,
+      "Icon": "AudioDevicesIcons/speaker",
+      "Name": "Audio Device Volume",
+      "Tooltip": "Turn the current audio device's volume up or down and mute it, or switch to another device.",
+      "UUID": "com.morganscruggs.audioswitcherplus.volume",
+      "PropertyInspectorPath": "propertyinspector/index.html",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "Rotate": "Volume / choose device",
+          "Push": "Mute / switch device",
+          "Touch": "Choose a device"
+        }
+      },
+      "States": [
+        {
+          "Image": "AudioDevicesIcons/speaker"
+        }
+      ]
     }
   ],
   "Author": "Morgan Scruggs",

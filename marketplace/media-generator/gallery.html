@@ -268,7 +268,7 @@
 <!-- 4. Settings: Behavior and Devices sections of the real property inspector, for a Set key set to Both (a headset's
      headphones and mic) -->
 <section class="slide" id="s4" style="align-items:center; gap:90px;">
-  <div class="pi" data-pi='{"action":"set","sections":[0,1],"maxHeight":800,"settings":{"direction":"both","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","secondary":"in-hs","icon":"headphones","hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3}}'></div>
+  <div class="pi" data-pi='{"action":"set","sections":[0,1],"maxHeight":800,"settings":{"direction":"both","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","secondary":"in-hs","overrideDeviceIcons":false,"hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3},"global":{"deviceIcons":{"output|Gaming Headset|Headphones":{"icon":"headphones"}}}}'></div>
   <div class="col">
     <span class="tag">Settings</span>
     <h2>Set it up in seconds</h2>
@@ -287,7 +287,7 @@
   <h2 style="text-align:center;">Make every key yours</h2>
   <p class="lead" style="text-align:center; margin-top:14px;">Pick an icon for each device and color it. Set keys get their own On and Off colors.</p>
   <div style="display:flex; gap:70px; align-items:center; margin-top:56px;">
-    <div class="pi" id="custom-pi" data-pi='{"action":"set","sections":[1],"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","icon":"headphones","iconBrightColor":"#4cc9f0","iconDarkColor":"#2a4752","hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3}}'></div>
+    <div class="pi" id="custom-pi" data-pi='{"action":"set","sections":[1],"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","overrideDeviceIcons":true,"overrideDeviceColors":true,"icon":"headphones","iconBrightColor":"#4cc9f0","iconDarkColor":"#2a4752","hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3}}'></div>
     <div style="font-size:64px; color:var(--muted);">→</div>
     <div class="deck" id="custom-deck" style="--cols:3; --k:140px;" data-keys='[["headphones","#4cc9f0"],["speaker","#ff9f43"],["Earbuds","#3ddc84"],["headphones","#2a4752"],["mic","#ff6b9a"],["mic","#b388ff"]]'></div>
   </div>
@@ -313,7 +313,7 @@
     <div class="mode">
       <span class="tag">In the settings</span>
       <h3>A button for each</h3>
-      <div class="pi" style="margin:auto 0;" data-pi='{"action":"set","sections":[2],"zoom":1.75,"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","icon":"headphones","hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3}}'></div>
+      <div class="pi" style="margin:auto 0;" data-pi='{"action":"set","sections":[3],"zoom":1.75,"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","primary":"out-hp","icon":"headphones","hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3}}'></div>
       <p style="margin-top:0;">In every Set and Toggle key's settings.</p>
     </div>
   </div>
@@ -405,6 +405,7 @@
       ms: 900, fade: FADE,
       apply() {
         const cfg = JSON.parse(box.dataset.pi);
+        // Every key here has a look of its own, so this one overrides its device's icon and colors.
         Object.assign(cfg.settings, { icon: iconId, iconBrightColor: on, iconDarkColor: off });
         box.dataset.pi = JSON.stringify(cfg);
         // Other key k changes at frame k + 1 and back at frame k + 6 (the last one back at frame 0, looping round).
@@ -492,12 +493,13 @@
   ]);
   const ICON_LIST = ["earbuds", "headphones", "mic", "speaker"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }));
 
-  function fakeSocket(win) {
+  // Each panel also gets its data-pi's "global" as global settings, such as the icons picked for its devices.
+  function fakeSocket(win, cfg) {
     const sock = {
       send(text) {
         const msg = JSON.parse(text);
         const reply = (event, payload) => setTimeout(() => sock.onmessage({ data: JSON.stringify({ event, payload }) }));
-        if (msg.event === "getGlobalSettings") reply("didReceiveGlobalSettings", { settings: GLOBAL_SETTINGS });
+        if (msg.event === "getGlobalSettings") reply("didReceiveGlobalSettings", { settings: { ...GLOBAL_SETTINGS, ...cfg.global } });
         if (msg.event !== "sendToPlugin") return;
         if (msg.payload.event === "getIconList") reply("sendToPropertyInspector", { event: "getIconList", icons: ICON_LIST });
         if (msg.payload.event === "getDeviceList") reply("sendToPropertyInspector", { event: "getDeviceList", inputDevices: INPUTS, outputDevices: OUTPUTS });
@@ -524,7 +526,7 @@
     box.appendChild(frame);
     frame.onload = () => {
       const win = frame.contentWindow, doc = frame.contentDocument;
-      win.WebSocket = function () { return fakeSocket(win); };
+      win.WebSocket = function () { return fakeSocket(win, cfg); };
       win.connectElgatoStreamDeckSocket(0, "pi", "registerPropertyInspector",
         JSON.stringify({ plugin: { uuid: PLUGIN_UUID, version: "" } }),
         JSON.stringify({ action: `${PLUGIN_UUID}.${cfg.action}`, payload: { settings: cfg.settings } }));

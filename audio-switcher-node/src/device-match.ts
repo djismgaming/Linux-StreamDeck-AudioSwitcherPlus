@@ -6,8 +6,35 @@ import type { AudioDeviceInfo, DeviceMatchStrategy, DirectionSnapshot } from "./
  * still fuzzy-match. Mirrors stripNumberPrefix() in the property inspector's index.html (which
  * handles both forms for display) and ButtonSettings.cpp's FuzzifyInterface().
  */
-function fuzzifyInterface(name: string): string {
+export function fuzzifyInterface(name: string): string {
 	return name.replace(/(^|\()[0-9]+- /, "$1");
+}
+
+/**
+ * The key a device's icon is kept under (see DeviceIcon): its direction and names, with the "2- " stripped so a
+ * renumbered device keeps its icon. Empty for a device saved without its names. Mirrors DeviceIconKey() in
+ * DeviceIcons.cpp and deviceIconKey() in the property inspector.
+ */
+export function deviceIconKey(device: Pick<AudioDeviceInfo, "direction" | "interfaceName" | "endpointName">): string {
+	if (!device.interfaceName && !device.endpointName) return "";
+	return `${device.direction}|${fuzzifyInterface(device.interfaceName ?? "")}|${device.endpointName ?? ""}`;
+}
+
+/**
+ * The icon a device shows until one's picked for it, the same on every key and dial: a mic for an input, and for an
+ * output whatever its names suggest - headphones (or a headset), earbuds or, otherwise, a speaker. Its endpoint name
+ * (the device type) is asked before its interface name, which names the hardware. Empty for a device saved without
+ * its names. Mirrors DefaultDeviceIcon() in DeviceIcons.cpp and defaultDeviceIcon() in the property inspector.
+ */
+export function defaultDeviceIcon(device: Pick<AudioDeviceInfo, "direction" | "interfaceName" | "endpointName">): string {
+	if (!device.interfaceName && !device.endpointName) return "";
+	if (device.direction === "input") return "mic";
+	for (const name of [device.endpointName ?? "", device.interfaceName ?? ""]) {
+		if (/head(phone|set)/i.test(name)) return "headphones";
+		if (/bud|earphone/i.test(name)) return "earbuds";
+		if (/speaker/i.test(name)) return "speaker";
+	}
+	return "speaker";
 }
 
 /**

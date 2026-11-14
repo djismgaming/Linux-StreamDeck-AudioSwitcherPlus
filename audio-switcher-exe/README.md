@@ -12,9 +12,10 @@ original
 new
 - ability to set both default device **and** communication device
 - ability to switch an output **and** an input device with one button (direction "Both") - "Set Audio Device" sets the pair, "Toggle Audio Device" flips between two pairs (e.g. headphones with a headset mic, or speakers with a USB mic)
-- choosing a custom icon per button(headphones, earbuds, speaker, mic)
+- choosing a custom icon per button(headphones, earbuds, speaker, mic) - or once per device, for every button and dial that shows it
 - choosing custom colors for icons in both On and Off modes
 - "Sound Control Panel" and "Sound Settings" keys, which open Windows' classic Sound control panel (`mmsys.cpl`) or Sound in the Settings app - and buttons for both in the Set and Toggle keys' settings
+- an "Audio Device Volume" dial for the Stream Deck +, which turns the current device's volume up and down (see below)
 - simplified device selecton 
   - ability to remove unplugged devices
   - ability to remove device type (which windows gets wrong often) from selection box
@@ -31,7 +32,25 @@ Both "Set Audio Device" and "Toggle Audio Device" buttons let you pick an icon (
 - **Set Audio Device** has one icon with two colors - "On" (shown when the configured device is the active one - with direction "Both", when both its devices are) and "Off" (shown otherwise, defaulting to a dimmed grey).
 - **Toggle Audio Device** has two icons - one per device (or, with direction "Both", per output-and-input pair) it switches between - each with its own color, defaulting to white.
 
+### Device icons
+
+By default an icon and its color belong to the device rather than the button: picking one under a device sets it for that device everywhere - on every Set and Toggle button showing it, and on the volume dial while it follows that device. The dial has no device of its own, so its settings have an "Icon for" list (starting on the device it follows now) to pick which device's icon and color to change. Devices are told apart by name, as fuzzy matching does, so one Windows renumbers keeps its icon; the icons live in the plugin's global settings. A Set button's "Off" color stays the button's own, since it shows the button's state rather than the device. (With direction "Both", a button shows its output's icon.)
+
+Until a device has an icon picked, it shows a default, the same on every button and the dial: the mic for an input, and for an output whatever its names suggest - headphones for one called "Headphones" or "Headset", earbuds for "EarBuds" or "Earphones", otherwise the speaker (its device type is asked before its device name, and Windows doesn't always get it right - picking an icon settles it). Until it has a color picked, a button or the dial keeps showing its own color for it. Two checkboxes give a button icons or colors of its own instead, each on its own, picked as before and changing nothing elsewhere: **Override this button device icons** and **Override this button colors** (on the dial, **Override this dial device icons** and **Override this dial colors**). So a button can show each device's icon in a color of its own, or its own icons in each device's color. Buttons and dials set up before device icons existed start with the box ticked for whichever they already had picked, so they keep their look; unticking one on a button hands that button's icons (or colors) on to any of its devices that don't have one picked yet. Resetting a device's color makes it the icon's own color for that device, rather than each button's.
+
 Icon choices are picked up automatically from [`../shared/AudioDevicesIcons/`](../shared/AudioDevicesIcons/) (copied into the plugin at build time); each file must be a white silhouette on a transparent background (the colors above are applied by recoloring the shape at runtime, not by swapping images), and its filename becomes the option's name in the picker. Drop in a new `<name>.png` file there to add another choice without any code changes. The "Sound Control Panel" and "Sound Settings" keys show the Sound control panel's own speaker icon, read from Windows (`mmsys.cpl`) when the key appears rather than shipped with the plugin, since it's Microsoft's artwork; Sound Settings adds a gear over it, from [`../shared/SettingsIcons/`](../shared/SettingsIcons/). That folder also holds the white icons Stream Deck shows for the two in its action list (and on the key, if Windows doesn't have the icon), kept apart from the picker's.
+
+## Audio Device Volume Dial
+
+A dial action for the Stream Deck +, laid out like Stream Deck's own volume dials (its built-in `$B1` layout): the touchscreen shows an icon, the device's name, its volume as a percentage and a bar.
+
+- It has no device of its own: it follows whichever device Windows has as the default (or, with the Communications role, the communications) output or input - with All, the default. So when a Set or Toggle key switches devices, the dial switches with it.
+- Turning it changes the volume by 1 to 10% per click (5% by default, set with a slider), and unmutes, as Windows' volume keys do. Pressing the dial mutes and unmutes. While muted, the dial shows "Muted" and dims its icon and bar.
+- It can switch devices too. Tapping its screen starts picking one: turning the dial then goes through the connected devices, starting from the current one, and tapping the screen again - or pressing the dial - switches to the one shown. While picking, the screen has a layout of its own ([`../shared/layouts/select-device.json`](../shared/layouts/select-device.json), copied in by both builds): the device's name centered across the top and its icon, larger, in the middle, with the icons of the devices a turn either way would show to its left and right, and no volume bar. Each device shows the icon picked for it (see [Device icons](#device-icons)), even on a dial with its own, which would make every device look alike. After 10 seconds without a turn or a tap, it goes back to the volume, switching nothing. The device becomes the device for the dial's role: with All (the default) both the default and the communications device, as for a Set key; with Default or Communications, just that one.
+- It also shows volume changes made elsewhere, such as with the keyboard's volume keys or Windows' volume flyout.
+- Its title shows either the device name (the interface name, such as "Realtek Audio" - the default) or the device type (the endpoint name, such as "Speakers"), without the "2- " Windows puts in front of a renumbered device. Its other settings pick the step and its icon. It shows the icon and color picked for the device it follows (see [Device icons](#device-icons)), or with "Override this dial device icons" or "Override this dial colors" ticked, an icon or a color of its own. The icon defaults to the speaker for outputs and the mic for inputs.
+
+The Stream Deck SDK this build uses passes dial turns on to the plugin, but not the press and tap events current Stream Deck versions send (it only knows the older press event they replaced), and has no newer version that does. So the build patches the fetched SDK to pass those on too: [`patch-streamdecksdk.cmake`](patch-streamdecksdk.cmake), run as its `PATCH_COMMAND` in [`StreamDeckSDK.cmake`](StreamDeckSDK.cmake).
 
 # Release 0.1.0
 

@@ -117,6 +117,27 @@ void from_json(const nlohmann::json& j, ButtonSettings& bs) {
   if (j.contains("secondaryIconColor")) {
     bs.secondaryIconColor = j.at("secondaryIconColor");
   }
+
+  // Settings saved before there were device icons don't say whether to
+  // override them, so a key that was given an icon or a color of its own
+  // keeps it. Mirrors overridesDeviceIcons() and overridesDeviceColors() in
+  // the Node plugin's device-icons.ts.
+  if (
+    j.contains("overrideDeviceIcons")
+    && j.at("overrideDeviceIcons").is_boolean()) {
+    bs.overrideDeviceIcons = j.at("overrideDeviceIcons");
+  } else {
+    bs.overrideDeviceIcons = !bs.icon.empty() || !bs.primaryIcon.empty()
+      || !bs.secondaryIcon.empty();
+  }
+  if (
+    j.contains("overrideDeviceColors")
+    && j.at("overrideDeviceColors").is_boolean()) {
+    bs.overrideDeviceColors = j.at("overrideDeviceColors");
+  } else {
+    bs.overrideDeviceColors = !bs.iconBrightColor.empty()
+      || !bs.primaryIconColor.empty() || !bs.secondaryIconColor.empty();
+  }
 }
 
 void to_json(nlohmann::json& j, const ButtonSettings& bs) {
@@ -129,6 +150,8 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
     {"primaryInput", bs.primaryInputDevice},
     {"secondaryInput", bs.secondaryInputDevice},
     {"matchStrategy", bs.matchStrategy},
+    {"overrideDeviceIcons", bs.overrideDeviceIcons},
+    {"overrideDeviceColors", bs.overrideDeviceColors},
     {"icon", bs.icon},
     {"primaryIcon", bs.primaryIcon},
     {"secondaryIcon", bs.secondaryIcon},
@@ -139,8 +162,6 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
   };
 }
 
-namespace {
-
 std::string FuzzifyInterface(const std::string& name) {
   // Windows likes to replace "Foo" with "2- Foo", either as the whole interface name or embedded
   // as "Endpoint (2- Foo)" - strip that numeric prefix wherever it appears so renumbered devices
@@ -149,6 +170,8 @@ std::string FuzzifyInterface(const std::string& name) {
   static const std::regex pattern {"(^|\\()[0-9]+- "};
   return std::regex_replace(name, pattern, "$1", std::regex_constants::format_first_only);
 }
+
+namespace {
 
 std::string GetVolatileID(
   const AudioDeviceInfo& device,

@@ -9,6 +9,7 @@ import streamDeck, {
 } from "@elgato/streamdeck";
 import { applyIcons } from "../apply-icon";
 import { audioDeviceService } from "../audio-device-service";
+import { onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
 import { IS_DEMO, PLUGIN_UUID } from "../edition";
 import { handlePropertyInspectorMessage } from "../pi-bridge";
 import { backfillDeviceInfo, forgetState, performKeyPress, updateState } from "../state-sync";
@@ -24,6 +25,17 @@ export class ToggleDeviceAction extends SingletonAction<ButtonSettings> {
 	// Latest settings per visible action - the poll listener reads from here so it picks up changes made
 	// in the property inspector, rather than the settings captured when the action first appeared.
 	private settings = new Map<string, ButtonSettings>();
+
+	constructor() {
+		super();
+		// Redraws each key showing its devices' icons or colors when one's picked in the property inspector.
+		onDeviceIconsChanged(() => {
+			for (const action of this.actions) {
+				const settings = this.settings.get(action.id);
+				if (action.isKey() && settings && usesDeviceIcons(settings)) applyIcons(action, "toggle", settings);
+			}
+		});
+	}
 
 	override async onWillAppear(ev: WillAppearEvent<ButtonSettings>): Promise<void> {
 		if (!ev.action.isKey()) return;

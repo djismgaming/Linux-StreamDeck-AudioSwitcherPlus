@@ -1,0 +1,37 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+	"id": "select-device",
+	"items": [
+		{
+			"key": "title",
+			"type": "text",
+			"rect": [16, 10, 168, 24],
+			"alignment": "center"
+		},
+		{
+			"key": "previous",
+			"type": "pixmap",
+			"rect": [24, 52, 28, 28],
+			"opacity": 0.5
+		},
+		{
+			"key": "icon",
+			"type": "pixmap",
+			"rect": [72, 38, 56, 56]
+		},
+		{
+			"key": "next",
+			"type": "pixmap",
+			"rect": [148, 52, 28, 28],
+			"opacity": 0.5
+		},
+		{
+			"key": "count",
+			"type": "text",
+			"rect": [136, 82, 56, 16],
+			"alignment": "right",
+			"color": "#ff3b30",
+			"font": { "size": 12, "weight": 600 }
+		}
+	]
+}

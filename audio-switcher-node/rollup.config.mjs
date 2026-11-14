@@ -84,13 +84,13 @@ export default function config(commandLineArgs) {
 				}
 			},
 			{
-				// The icon PNGs and the property inspector live once in ../shared (also used by the C++
-				// plugin's own build), rather than being duplicated into this project - Stream Deck plugins
-				// must be self-contained at runtime though, so each build copies them into this plugin's
-				// own folder.
+				// The icon PNGs, the property inspector and the dial's touchscreen layouts live once in ../shared
+				// (also used by the C++ plugin's own build), rather than being duplicated into this project -
+				// Stream Deck plugins must be self-contained at runtime though, so each build copies them into
+				// this plugin's own folder.
 				name: "copy-shared-assets",
 				buildStart() {
-					for (const folder of ["AudioDevicesIcons", "SettingsIcons", "propertyinspector"]) {
+					for (const folder of ["AudioDevicesIcons", "SettingsIcons", "propertyinspector", "layouts"]) {
 						const src = path.join("..", "shared", folder);
 						const dest = path.join(sdPlugin, folder);
 						fs.mkdirSync(dest, { recursive: true });

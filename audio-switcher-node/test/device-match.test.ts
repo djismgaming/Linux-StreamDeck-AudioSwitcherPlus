@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getVolatileDeviceId } from "../src/device-match.ts";
+import { defaultDeviceIcon, deviceIconKey, getVolatileDeviceId } from "../src/device-match.ts";
 import type { AudioDeviceInfo, DirectionSnapshot } from "../src/types.ts";
 
 function device(id: string, interfaceName: string, endpointName: string, state: AudioDeviceInfo["state"]): AudioDeviceInfo {
@@ -41,4 +41,28 @@ test("fuzzy keeps the stored id when several connected devices share the interfa
 	);
 	const stored = device("old-arzopa", "AMD High Definition Audio Device", "3 - ARZOPA", "device_not_present");
 	assert.equal(getVolatileDeviceId(stored, "Fuzzy", snap), "old-arzopa");
+});
+
+test("a renumbered device keeps the key its icon is kept under", () => {
+	const key = deviceIconKey(device("old", "SMSL USB DAC", "EDIFIER S1000MK2", "connected"));
+	assert.equal(key, "output|SMSL USB DAC|EDIFIER S1000MK2");
+	assert.equal(deviceIconKey(renamedDac), key);
+	assert.notEqual(deviceIconKey({ ...renamedDac, direction: "input" }), key);
+	assert.notEqual(deviceIconKey({ ...renamedDac, endpointName: "Speakers" }), key);
+});
+
+test("a device saved without its names has no icon key", () => {
+	assert.equal(deviceIconKey({ direction: "output", interfaceName: "", endpointName: "" }), "");
+});
+
+test("a device's default icon is a mic for an input, and for an output what its names suggest", () => {
+	const named = (direction: AudioDeviceInfo["direction"], interfaceName: string, endpointName: string) => ({ direction, interfaceName, endpointName });
+	assert.equal(defaultDeviceIcon(named("input", "3- Arctis GameBuds", "Headset Microphone")), "mic");
+	assert.equal(defaultDeviceIcon(named("output", "3- Arctis GameBuds", "EarBuds")), "earbuds");
+	assert.equal(defaultDeviceIcon(named("output", "Arctis GameBuds", "Headphones")), "headphones");
+	assert.equal(defaultDeviceIcon(named("output", "Corsair HS80", "Headset Earphone")), "headphones");
+	assert.equal(defaultDeviceIcon(named("output", "Realtek(R) Audio", "Speakers")), "speaker");
+	assert.equal(defaultDeviceIcon(named("output", "Arctis GameBuds", "Game")), "earbuds");
+	assert.equal(defaultDeviceIcon(named("output", "NVIDIA High Definition Audio", "LG TV")), "speaker");
+	assert.equal(defaultDeviceIcon(named("output", "", "")), "");
 });

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { AudioDeviceRole, AudioSnapshot } from "./types";
+import type { AudioDeviceRole, AudioSnapshot, VolumeState } from "./types";
 
 // Only eConsole (0) and eCommunications (2) are ever used - confirmed from the original plugin's
 // AudioDevicesWindows.cpp: AudioDeviceRoleToERole() never maps to eMultimedia (1), and its
@@ -18,6 +18,7 @@ const ROLE: Record<AudioDeviceRole, number> = { default: 0, communication: 2 };
 const CSHARP_SOURCE = `
 using System;
 using System.Collections;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 public enum EDataFlow { eRender = 0, eCapture = 1, eAll = 2 }
@@ -126,12 +127,71 @@ public interface IPolicyConfigVista
 [ComImport, Guid("294935CE-F637-4E7C-A41B-AB255460B862")]
 public class CPolicyConfigVistaClient { }
 
+// Documented (endpointvolume.h), and resolved by slot position like the interfaces above - so only the methods up
+// to GetMute, the last one used, are declared.
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolume
+{
+    [PreserveSig] int RegisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
+    [PreserveSig] int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
+    [PreserveSig] int GetChannelCount(out int pnChannelCount);
+    [PreserveSig] int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+    [PreserveSig] int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+    [PreserveSig] int GetMasterVolumeLevel(out float pfLevelDB);
+    [PreserveSig] int GetMasterVolumeLevelScalar(out float pfLevel);
+    [PreserveSig] int SetChannelVolumeLevel(int nChannel, float fLevelDB, ref Guid pguidEventContext);
+    [PreserveSig] int SetChannelVolumeLevelScalar(int nChannel, float fLevel, ref Guid pguidEventContext);
+    [PreserveSig] int GetChannelVolumeLevel(int nChannel, out float pfLevelDB);
+    [PreserveSig] int GetChannelVolumeLevelScalar(int nChannel, out float pfLevel);
+    [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+    [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+}
+
+// Implemented below, so Windows can tell the bridge when a watched device's volume or mute changes.
+[Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolumeCallback
+{
+    [PreserveSig] int OnNotify(IntPtr pNotify);
+}
+
+// Tells the plugin about a change to one device's volume or mute - unless the bridge made it itself, which the
+// plugin already knows about, having asked for it.
+public class VolumeCallback : IAudioEndpointVolumeCallback
+{
+    readonly string deviceId;
+
+    public VolumeCallback(string deviceId) { this.deviceId = deviceId; }
+
+    // pNotify is an AUDIO_VOLUME_NOTIFICATION_DATA: the change's event context GUID, then BOOL bMuted and float
+    // fMasterVolume.
+    public int OnNotify(IntPtr pNotify)
+    {
+        try
+        {
+            var context = (Guid)Marshal.PtrToStructure(pNotify, typeof(Guid));
+            if (context == AudioBridge.VolumeEventContext) return 0;
+            bool muted = Marshal.ReadInt32(pNotify, 16) != 0;
+            float volume = BitConverter.ToSingle(BitConverter.GetBytes(Marshal.ReadInt32(pNotify, 20)), 0);
+            AudioBridge.EmitVolume(deviceId, volume, muted);
+        }
+        catch { }
+        return 0;
+    }
+}
+
+public class VolumeWatch
+{
+    public IAudioEndpointVolume Endpoint;
+    public VolumeCallback Callback;
+}
+
 public static class AudioBridge
 {
     [DllImport("ole32.dll")]
     static extern int PropVariantClear(ref PROPVARIANT pvar);
 
     const int VT_LPWSTR = 31;
+    const int CLSCTX_ALL = 0x17;
     const int DEVICE_STATEMASK_ALL = 0xF;
     const int DEVICE_STATE_ACTIVE = 0x1;
     const int DEVICE_STATE_DISABLED = 0x2;
@@ -286,6 +346,98 @@ public static class AudioBridge
             return false;
         }
     }
+
+    // Passed with every volume change the bridge makes, so that its own can be told apart from everyone else's.
+    public static readonly Guid VolumeEventContext = new Guid("3f1b6c52-6a0e-4c1f-9d55-8f2e7a0b4c19");
+
+    public static void EmitVolume(string deviceId, float volume, bool muted)
+    {
+        // Device IDs are plain ("{0.0.0.00000000}.{guid}"), but are escaped all the same.
+        string id = deviceId.Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"");
+        // Must not throw back into COM, as for EmitChanged.
+        try
+        {
+            Emit("{\\"event\\":\\"volume\\",\\"deviceId\\":\\"" + id + "\\",\\"volume\\":" + volume.ToString("R", CultureInfo.InvariantCulture)
+                + ",\\"muted\\":" + (muted ? "true" : "false") + "}");
+        }
+        catch { }
+    }
+
+    static IAudioEndpointVolume GetEndpointVolume(string deviceId)
+    {
+        if (string.IsNullOrEmpty(deviceId)) return null;
+        IMMDevice device;
+        if (CreateEnumerator().GetDevice(deviceId, out device) != 0 || device == null) return null;
+        Guid iid = typeof(IAudioEndpointVolume).GUID;
+        object endpoint;
+        if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out endpoint) != 0) return null;
+        return endpoint as IAudioEndpointVolume;
+    }
+
+    static Hashtable ReadVolume(IAudioEndpointVolume endpoint)
+    {
+        float volume;
+        bool muted;
+        if (endpoint.GetMasterVolumeLevelScalar(out volume) != 0 || endpoint.GetMute(out muted) != 0) return null;
+        var state = new Hashtable();
+        state["volume"] = volume;
+        state["muted"] = muted;
+        return state;
+    }
+
+    // The devices whose volume changes are reported, each with its callback - kept here so the callbacks live as
+    // long as their registrations.
+    static readonly object VolumeWatchLock = new object();
+    static ArrayList volumeWatches = new ArrayList();
+
+    // Reports volume changes for exactly these devices from now on, and returns each one's current volume. Every
+    // device is registered afresh, even one that's already watched: a device that's been unplugged and plugged
+    // back in needs a new registration.
+    public static Hashtable WatchVolumes(string[] deviceIds)
+    {
+        lock (VolumeWatchLock)
+        {
+            foreach (VolumeWatch watch in volumeWatches)
+            {
+                try { watch.Endpoint.UnregisterControlChangeNotify(watch.Callback); } catch { }
+            }
+            volumeWatches = new ArrayList();
+
+            var states = new Hashtable();
+            foreach (string deviceId in deviceIds)
+            {
+                try
+                {
+                    var endpoint = GetEndpointVolume(deviceId);
+                    if (endpoint == null) continue;
+                    var watch = new VolumeWatch { Endpoint = endpoint, Callback = new VolumeCallback(deviceId) };
+                    if (endpoint.RegisterControlChangeNotify(watch.Callback) == 0) volumeWatches.Add(watch);
+                    var state = ReadVolume(endpoint);
+                    if (state != null) states[deviceId] = state;
+                }
+                catch { }
+            }
+            return states;
+        }
+    }
+
+    public static bool SetVolume(string deviceId, float volume, bool muted)
+    {
+        try
+        {
+            var endpoint = GetEndpointVolume(deviceId);
+            if (endpoint == null) return false;
+            Guid context = VolumeEventContext;
+            int volumeResult = endpoint.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, volume)), ref context);
+            // S_FALSE (1) means it was muted (or unmuted) already.
+            int muteResult = endpoint.SetMute(muted, ref context);
+            return volumeResult >= 0 && muteResult >= 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }
 `;
 
@@ -332,6 +484,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 			}
 		} elseif ($request.op -eq "setDefault") {
 			$result = @{ ok = [AudioBridge]::SetDefault([string]$request.deviceId, [int]$request.role) }
+		} elseif ($request.op -eq "watchVolumes") {
+			$result = [AudioBridge]::WatchVolumes([string[]]@($request.deviceIds))
+		} elseif ($request.op -eq "setVolume") {
+			$result = @{ ok = [AudioBridge]::SetVolume([string]$request.deviceId, [float]$request.volume, [bool]$request.muted) }
 		} else {
 			throw "Unknown request: $($request.op)"
 		}
@@ -361,6 +517,8 @@ export type AudioBridgeOptions = {
 	onChanged?: () => void;
 	/** Called once per process start, saying whether change notifications could be registered. */
 	onReady?: (notifications: boolean) => void;
+	/** Called when a device passed to {@link AudioBridge.watchVolumes} changes volume or mute, other than by this bridge. */
+	onVolume?: (deviceId: string, state: VolumeState) => void;
 	/** Unexpected output from the bridge process (stderr, or stdout that isn't a protocol line). */
 	onLog?: (message: string) => void;
 };
@@ -398,6 +556,20 @@ export class AudioBridge {
 	 */
 	async setDefaultDevice(role: AudioDeviceRole, deviceId: string): Promise<boolean> {
 		const result = (await this.request("setDefault", { role: ROLE[role], deviceId })) as { ok?: boolean };
+		return !!result.ok;
+	}
+
+	/**
+	 * Reports changes to exactly these devices' volume or mute through `onVolume` from now on (until the process
+	 * restarts, which forgets them), and returns each one's current state; a device that can't be read is left out.
+	 */
+	async watchVolumes(deviceIds: string[]): Promise<Record<string, VolumeState>> {
+		return (await this.request("watchVolumes", { deviceIds })) as Record<string, VolumeState>;
+	}
+
+	/** Sets a device's master volume (0-1) and mute. */
+	async setVolume(deviceId: string, state: VolumeState): Promise<boolean> {
+		const result = (await this.request("setVolume", { deviceId, volume: state.volume, muted: state.muted })) as { ok?: boolean };
 		return !!result.ok;
 	}
 
@@ -452,7 +624,16 @@ export class AudioBridge {
 	private onLine(proc: BridgeProcess, line: string): void {
 		if (!line.trim()) return;
 
-		let message: { id?: number; event?: string; notifications?: boolean; result?: unknown; error?: string };
+		let message: {
+			id?: number;
+			event?: string;
+			notifications?: boolean;
+			deviceId?: string;
+			volume?: number;
+			muted?: boolean;
+			result?: unknown;
+			error?: string;
+		};
 		try {
 			message = JSON.parse(line);
 		} catch {
@@ -462,6 +643,10 @@ export class AudioBridge {
 
 		if (message.event === "changed") {
 			this.options.onChanged?.();
+			return;
+		}
+		if (message.event === "volume") {
+			if (message.deviceId) this.options.onVolume?.(message.deviceId, { volume: Number(message.volume), muted: !!message.muted });
 			return;
 		}
 		if (message.event === "ready") {

@@ -19,10 +19,19 @@ LICENSE file.
 #include <AudioDevices/AudioDevices.h>
 #include <StreamDeckSDK/ESDBasePlugin.h>
 
+#include <chrono>
 #include <map>
 #include <mutex>
+#include <optional>
+#include <vector>
+
+#include <Windows.h>
+#include <endpointvolume.h>
+#include <wrl/client.h>
 
 #include "ButtonSettings.h"
+#include "DeviceIcons.h"
+#include "DialSettings.h"
 
 using json = nlohmann::json;
 using namespace FredEmmott::Audio;
@@ -33,6 +42,23 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   virtual ~AudioSwitcherStreamDeckPlugin();
 
   void KeyUpForAction(
+    const std::string& inAction,
+    const std::string& inContext,
+    const json& inPayload,
+    const std::string& inDeviceID) override;
+
+  void DialRotateForAction(
+    const std::string& inAction,
+    const std::string& inContext,
+    const json& inPayload,
+    const std::string& inDeviceID) override;
+  // Not in the Stream Deck SDK as fetched - patch-streamdecksdk.cmake adds them.
+  void DialDownForAction(
+    const std::string& inAction,
+    const std::string& inContext,
+    const json& inPayload,
+    const std::string& inDeviceID) override;
+  void TouchTapForAction(
     const std::string& inAction,
     const std::string& inContext,
     const json& inPayload,
@@ -87,6 +113,58 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   // The Sound control panel and Settings keys' images, from the same place.
   std::string mSettingsIconsDirectory;
 
+  // The icons picked for devices, from the global settings. Read by keys and
+  // dials alike, so only ever taken last, and briefly.
+  std::mutex mDeviceIconsMutex;
+  DeviceIcons mDeviceIcons;
+
+  // A device's volume control, and the callback registered with it for
+  // changes to its volume or mute.
+  struct VolumeWatch {
+    Microsoft::WRL::ComPtr<IAudioEndpointVolume> endpoint;
+    Microsoft::WRL::ComPtr<IAudioEndpointVolumeCallback> callback;
+  };
+
+  // An "Audio Device Volume" dial.
+  struct Dial {
+    std::string context;
+    DialSettings settings;
+    // Its icon as a data URI, made when its settings, its device or that
+    // device's icon change rather than on every redraw.
+    std::string icon;
+    // The device it follows right now - empty if Windows has none - that
+    // device's name as its title shows it, the key its icon is kept under, and
+    // its default icon.
+    std::string deviceID;
+    std::string deviceName;
+    std::string deviceIconKey;
+    std::string deviceDefaultIcon;
+    VolumeWatch watch;
+
+    // While a device is being picked on the touchscreen: the one shown, as
+    // it's shown, between the icons of the devices a turn either way would
+    // show (empty if none would), the devices' icons as they're shown, and
+    // until when the pick lasts without a turn or a tap.
+    struct Selection {
+      std::string deviceID;
+      std::string name;
+      std::string icon;
+      std::string previousIcon;
+      std::string nextIcon;
+      std::map<std::string, std::string> icons;
+      unsigned session {};
+      std::chrono::steady_clock::time_point deadline;
+    };
+    std::optional<Selection> selection;
+  };
+
+  // Separate from mButtonsMutex, and never held along with it. The volume
+  // callbacks take it, so they're only ever unregistered once it's let go.
+  std::recursive_mutex mDialsMutex;
+  std::map<std::string, Dial> mDials;
+  // Counts the picks started on dials' touchscreens, telling each apart.
+  unsigned mSelectionSessions = 0;
+
   void OnDefaultDeviceChanged(
     AudioDeviceDirection direction,
     AudioDeviceRole role,
@@ -94,6 +172,35 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   void UpdateState(const std::string& context, const std::string& device = "");
   void FillButtonDeviceInfo(const std::string& context);
   void ApplyIcon(const std::string& context);
+  std::optional<DeviceIcon> DeviceIconFor(const std::string& key);
   std::string SoundKeyImageFor(bool withGear);
   void ApplySoundKeyIcon(const std::string& action, const std::string& context);
+
+  void DialWillAppear(const std::string& context, const json& payload);
+  void DialWillDisappear(const std::string& context);
+  void FollowDefaultDevices(AudioDeviceDirection direction, AudioDeviceRole role);
+  // Returns the watch it replaced, for the caller to unregister once
+  // mDialsMutex is let go.
+  [[nodiscard]] VolumeWatch FollowDefaultDevice(Dial& dial);
+  static void Unwatch(const VolumeWatch& watch);
+  std::string DialIconFor(
+    const DialSettings& settings,
+    const std::string& deviceIconKey,
+    const std::string& deviceDefaultIcon);
+  void UpdateDialIcon(Dial& dial);
+  void RenderDial(const Dial& dial);
+  void RenderDial(const std::string& context);
+  void ToggleDialMute(const std::string& context);
+
+  bool IsSelecting(const std::string& context);
+  void StartSelecting(const std::string& context);
+  void MoveSelection(Dial& dial, int ticks);
+  void Select(
+    Dial& dial,
+    const std::vector<AudioDeviceInfo>& devices,
+    size_t index);
+  std::string SelectionIcon(Dial& dial, const AudioDeviceInfo& device);
+  void StopSelecting(Dial& dial);
+  void SwitchToSelected(const std::string& context);
+  void WatchSelection(const std::string& context, unsigned session);
 };

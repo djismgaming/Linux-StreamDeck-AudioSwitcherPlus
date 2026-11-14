@@ -54,6 +54,9 @@
       border-radius: 4px; background: var(--field); flex: 0 0 34px;
     }
     .ctl > span { color: var(--muted); font-size: 8.5pt; }
+    input[type="range"] { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--accent); }
+    /* The slider's value, wide enough for "10%" so the slider doesn't shift as it changes. */
+    #volumeStepValue { flex: 0 0 30px; text-align: right; font-variant-numeric: tabular-nums; }
 
     button {
       background: #4a4a4a; color: var(--fg); border: 1px solid #565656;
@@ -73,8 +76,9 @@
       background: #333; color: var(--muted); padding: 2px 12px; font-size: 8.5pt;
       cursor: pointer; user-select: none; border-left: 1px solid var(--line);
     }
-    /* Divided on the left, so hiding the last choice leaves no stray edge. */
+    /* Divided on the left, so hiding the last choice leaves no stray edge - nor, with this, hiding the first. */
     .seg label:first-of-type { border-left: 0; }
+    .seg label:first-of-type.hidden + input + label { border-left: 0; }
     .seg input:checked + label { background: #46617f; color: #eaf2fb; }
 
     /* The demo's notes, styled like Multi Volume Controller's demo limit note (.app-limit-note there). */
@@ -171,7 +175,7 @@
 
     <div class="demo-note hidden" id="demoBanner" role="note">
       <svg width="14" height="14" aria-hidden="true"><use href="#demoAlert" /></svg>
-      <div><b>Demo version</b> - <span id="demoSwitchesLeft">10 of 10</span> device switches left on this key. The <a href="#" onclick="openFullVersion(event);">full version</a> has no limit.</div>
+      <div><b>Demo version</b> - <span id="demoSwitchesLeft">10 of 10</span> device switches left on this <span id="demoControl">key</span>. The <a href="#" onclick="openFullVersion(event);">full version</a> has no limit.</div>
     </div>
 
     <details open>
@@ -186,19 +190,20 @@
               <input id="input" type="radio" name="direction" value="input" onchange="updateDirection();" />
               <label for="input">Input</label>
               <input id="both" type="radio" name="direction" value="both" onchange="updateDirection();" />
-              <label for="both">Both</label>
+              <label for="both" id="bothLabel">Both</label>
             </div>
           </div>
         </div>
         <div class="hint" id="setDirectionHint">Both sets an output and an input device with one press, such as a headset's headphones and microphone. The key is on while both are active.</div>
         <div class="hint" id="toggleDirectionHint">Both gives each device an input that switches along with it, such as a headset's microphone with its headphones. The key shows which pair is active.</div>
+        <div class="hint" id="dialDirectionHint">The dial turns the volume of whichever device Windows is using - so it follows along when a Set or Toggle key switches devices.</div>
 
         <div class="row">
           <label>Role</label>
           <div class="ctl">
             <div class="seg">
               <input id="allRole" type="radio" name="role" value="all" onchange="saveSettings();" />
-              <label for="allRole">All</label>
+              <label for="allRole" id="allRoleLabel">All</label>
               <input id="defaultRole" type="radio" name="role" value="default" onchange="saveSettings();" />
               <label for="defaultRole">Default</label>
               <input id="communicationRole" type="radio" name="role" value="communication" onchange="saveSettings();" />
@@ -206,9 +211,10 @@
             </div>
           </div>
         </div>
-        <div class="hint">Default is what Windows plays or records with. Communications is what calling apps use. All sets both.</div>
+        <div class="hint" id="roleHint">Default is what Windows plays or records with. Communications is what calling apps use. All sets both.</div>
+        <div class="hint" id="dialRoleHint">Default is what Windows plays or records with. Communications is what calling apps use. The dial turns that device's volume, and a device picked on its screen becomes that device. All follows the default device, and makes a picked device both.</div>
 
-        <div class="row">
+        <div class="row" id="matchingRow">
           <label>Matching</label>
           <div class="ctl">
             <div class="seg">
@@ -219,11 +225,11 @@
             </div>
           </div>
         </div>
-        <div class="hint">Fuzzy follows the device when Windows renumbers it; Exact uses this endpoint ID only. Windows gives a re-plugged device a new ID and a "2-" prefix, and Fuzzy finds it again by name.</div>
+        <div class="hint" id="matchingHint">Fuzzy follows the device when Windows renumbers it; Exact uses this endpoint ID only. Windows gives a re-plugged device a new ID and a "2-" prefix, and Fuzzy finds it again by name.</div>
       </div>
     </details>
 
-    <details open>
+    <details open id="devicesSection">
       <summary id="devicesSummary">Device</summary>
       <div class="body">
         <details class="sub" id="deviceDetails" ontoggle="updateDeviceDetailsOpen();">
@@ -327,6 +333,16 @@
 
         <div class="group">
           <div class="check">
+            <input id="overrideDeviceIcons" type="checkbox" onchange="updateOverride(this, 'icon');" />
+            <label for="overrideDeviceIcons">Override <b>this button</b> device icons</label>
+          </div>
+          <div class="hint check-hint">Gives this key icons of its own. Unticked, it shows the icon picked for each device (its own, until one is), which every key and dial showing that device shares - so picking one here changes it on all of them.</div>
+          <div class="check">
+            <input id="overrideDeviceColors" type="checkbox" onchange="updateOverride(this, 'color');" />
+            <label for="overrideDeviceColors">Override <b>this button</b> colors</label>
+          </div>
+          <div class="hint check-hint">The same for its colors. A Set key's Off color is always its own.</div>
+          <div class="check">
             <input id="hideUnavailable" type="checkbox" onchange="updateHideUnavailable();" />
             <label for="hideUnavailable">Hide disabled and unplugged devices</label>
           </div>
@@ -336,6 +352,65 @@
             <label for="hideDeviceType">Hide device type</label>
           </div>
           <div class="hint check-hint">Lists devices by interface name only, without the device type (endpoint name). A device renamed in Windows keeps its name in the list unless this is ticked.</div>
+        </div>
+      </div>
+    </details>
+
+    <!-- The volume dial: what its touchscreen shows, and how far each click turns the volume. -->
+    <details open id="dialSection">
+      <summary>Dial &amp; icon</summary>
+      <div class="body">
+        <div class="row">
+          <label for="nameFormat">Title</label>
+          <div class="ctl">
+            <select id="nameFormat" onchange="saveSettings();">
+              <option value="endpoint">Device type</option>
+              <option value="interface">Device name</option>
+            </select>
+          </div>
+        </div>
+        <div class="hint">What the dial shows above the volume - for "Speakers (2- Realtek Audio)", the device type, "Speakers", or the device name, "Realtek Audio", without the number Windows puts in front of a renumbered device. A long name is cut short to fit.</div>
+
+        <div class="row">
+          <label for="volumeStep">Step</label>
+          <div class="ctl">
+            <input id="volumeStep" type="range" min="1" max="10" step="1" oninput="showVolumeStep();" onchange="saveSettings();" />
+            <span id="volumeStepValue"></span>
+          </div>
+        </div>
+        <div class="hint">How far each click of the dial turns the volume. Turning it also unmutes, as Windows' volume keys do; pressing the dial mutes. To switch devices, tap its screen, turn the dial to the device you want, then tap or press it. After 10 seconds without a turn, it goes back to the volume, switching nothing.</div>
+
+        <div class="group">
+          <!-- Unless the dial overrides both: the device whose icon and color the picker below shows. -->
+          <div class="row" id="iconDeviceRow">
+            <label for="iconDevice">Icon for</label>
+            <div class="ctl">
+              <select id="iconDevice" onchange="selectIconDevice();"></select>
+            </div>
+          </div>
+          <div class="hint" id="iconDeviceHint">The dial shows the icon and color picked for whichever device it follows. Pick a device to change them, which every key and dial showing that device shares. The list starts on the device the dial follows now.</div>
+          <div class="row">
+            <label>Icon</label>
+            <div class="ctl"><div class="grid" id="dialIconPicker"></div></div>
+          </div>
+          <div class="row">
+            <label>Color</label>
+            <div class="ctl">
+              <input type="color" id="iconColor" onchange="updateIconColor('iconColor');" />
+              <button class="link" onclick="resetIconColor('iconColor');">Reset</button>
+            </div>
+          </div>
+          <div class="hint">Leave the color untouched to keep the icon's own. The icon and bar dim while the device is muted.</div>
+          <div class="check">
+            <input id="dialOverrideDeviceIcons" type="checkbox" onchange="updateOverride(this, 'icon');" />
+            <label for="dialOverrideDeviceIcons">Override <b>this dial</b> device icons</label>
+          </div>
+          <div class="hint check-hint">Gives the dial an icon of its own, whichever device it follows.</div>
+          <div class="check">
+            <input id="dialOverrideDeviceColors" type="checkbox" onchange="updateOverride(this, 'color');" />
+            <label for="dialOverrideDeviceColors">Override <b>this dial</b> colors</label>
+          </div>
+          <div class="hint check-hint">Gives the dial a color of its own, whichever device it follows.</div>
         </div>
       </div>
     </details>
@@ -371,12 +446,15 @@
 
   <script>
     // One copy for both plugins - each build copies it in from shared/propertyinspector/. Their action
-    // UUIDs differ only in prefix, so the action is told apart by its ".set"/".toggle" suffix. Talks to
-    // Stream Deck over the plain WebSocket, so it needs neither common.js nor sdpi.css.
+    // UUIDs differ only in prefix, so the action is told apart by its ".set"/".toggle"/".volume" suffix. Talks
+    // to Stream Deck over the plain WebSocket, so it needs neither common.js nor sdpi.css.
     var ws,
       piUUID,
       actionInfo,
       isSetAction,
+      // The volume dial has no devices of its own - it follows whichever Windows is using - so it has its own
+      // section instead of the Device one, and its own settings (see saveDialSettings).
+      isVolumeAction,
       isDemo,
       inputDevices,
       outputDevices,
@@ -562,6 +640,11 @@
     }
 
     function updateDirection() {
+      if (isVolumeAction) {
+        renderAllIconPickers();
+        saveSettings();
+        return;
+      }
       // A device follows its direction to whichever slot now holds it: Both keeps each pair's output in its
       // first slot and its input in the second, so an input moves to the second going into Both and back out.
       const direction = currentDirection();
@@ -592,13 +675,154 @@
       saveSettings();
     }
 
-    function renderIconPicker(pickerId, settingsKey, defaultId) {
-      const picker = document.getElementById(pickerId);
+    // A key's or dial's icon and its color are each its own or its devices', as its two override checkboxes say - each
+    // with the setting it's saved in, the settings holding its own, and its checkboxes (a key's, then the dial's).
+    const ICON_FIELDS = {
+      icon: { setting: 'overrideDeviceIcons', own: ['icon', 'primaryIcon', 'secondaryIcon'],
+        checkboxes: ['overrideDeviceIcons', 'dialOverrideDeviceIcons'] },
+      color: { setting: 'overrideDeviceColors', own: ['iconColor', 'iconBrightColor', 'primaryIconColor', 'secondaryIconColor'],
+        checkboxes: ['overrideDeviceColors', 'dialOverrideDeviceColors'] },
+    };
+
+    // Settings saved before there were device icons don't say whether to override them, so a key or dial that was
+    // given an icon or a color of its own keeps it. Mirrors overridesDeviceIcons() and overridesDeviceColors() in
+    // device-icons.ts and from_json() in ButtonSettings.cpp and DialSettings.cpp.
+    function savedOverride(field) {
+      const { setting, own } = ICON_FIELDS[field];
+      if (typeof settings[setting] === 'boolean') return settings[setting];
+      return own.some(key => settings[key]);
+    }
+
+    // Ticked, the key or dial picks its own; unticked, its pickers pick its devices', kept in the global settings and
+    // shared by every key and dial showing that device.
+    function overrides(field) {
+      return settings[ICON_FIELDS[field].setting] === true;
+    }
+
+    function updateOverride(checkbox, field) {
+      settings[ICON_FIELDS[field].setting] = checkbox.checked;
+      // A key's own icons (or colors) carry over to those of its devices that have none picked yet, so it keeps its
+      // look - and they show it everywhere. (The dial's own isn't any one device's.)
+      if (!checkbox.checked && !isVolumeAction) carryOver(field);
+      setupForIcons();
+      saveSettings();
+    }
+
+    function carryOver(field) {
+      const icons = { ...deviceIcons() };
+      let carried = false;
+      for (const target of iconTargets()) {
+        const key = deviceIconKey(target.device());
+        const own = settings[target[field]];
+        if (!key || !own || isPicked(icons[key], field)) continue;
+        icons[key] = { ...icons[key], [field]: own };
+        carried = true;
+      }
+      if (!carried) return;
+      globalSettings.deviceIcons = icons;
+      send("setGlobalSettings", globalSettings);
+    }
+
+    // Whether a device has an icon (or color) picked. An empty color is picked too: the icon's own, rather than each
+    // key's.
+    function isPicked(entry, field) {
+      return field === 'icon' ? !!(entry && entry.icon) : typeof (entry && entry.color) == 'string';
+    }
+
+    function setupForIcons() {
+      for (const field of Object.keys(ICON_FIELDS)) {
+        for (const id of ICON_FIELDS[field].checkboxes) document.getElementById(id).checked = overrides(field);
+      }
+      // The dial's device list is for picking a device's icon or color, so it's only needed for one it doesn't override.
+      const ownOnly = overrides('icon') && overrides('color');
+      for (const id of ['iconDeviceRow', 'iconDeviceHint']) document.getElementById(id).classList.toggle('hidden', ownOnly);
+    }
+
+    function deviceIcons() {
+      return globalSettings.deviceIcons && typeof globalSettings.deviceIcons == 'object' ? globalSettings.deviceIcons : {};
+    }
+
+    // The key a device's icon is kept under: its direction and names, without the "2- ", so a renumbered device keeps
+    // its icon. Empty for a device saved without its names. Mirrors deviceIconKey() in device-match.ts and
+    // DeviceIconKey() in DeviceIcons.cpp.
+    function deviceIconKey(device) {
+      if (!device || typeof device != 'object' || (!device.interfaceName && !device.endpointName)) return '';
+      return `${device.direction}|${stripNumberPrefix(device.interfaceName || '')}|${device.endpointName || ''}`;
+    }
+
+    // The icon a device shows until one's picked for it, the same on every key and dial: a mic for an input, and for
+    // an output whatever its names suggest (its endpoint name first) - headphones (or a headset), earbuds or, otherwise,
+    // a speaker. Empty for a device saved without its names. Mirrors defaultDeviceIcon() in device-match.ts and
+    // DefaultDeviceIcon() in DeviceIcons.cpp.
+    function defaultDeviceIcon(device) {
+      if (!deviceIconKey(device)) return '';
+      if (device.direction === 'input') return 'mic';
+      for (const name of [device.endpointName || '', device.interfaceName || '']) {
+        if (/head(phone|set)/i.test(name)) return 'headphones';
+        if (/bud|earphone/i.test(name)) return 'earbuds';
+        if (/speaker/i.test(name)) return 'speaker';
+      }
+      return 'speaker';
+    }
+
+    // Each icon picker on this panel: the settings that hold the key's or dial's own icon and color, the device whose
+    // icon it shows otherwise, and the icon shown when none is picked.
+    function iconTargets() {
+      if (isVolumeAction) {
+        return [{ picker: 'dialIconPicker', icon: 'icon', color: 'iconColor', device: iconDevice,
+          fallback: currentDirection() === 'input' ? 'mic' : 'speaker' }];
+      }
+      if (isSetAction) {
+        return [{ picker: 'iconPicker', icon: 'icon', color: 'iconBrightColor', device: () => settings.primary, fallback: 'headphones' }];
+      }
+      return [
+        { picker: 'primaryIconPicker', icon: 'primaryIcon', color: 'primaryIconColor', device: () => settings.primary, fallback: 'headphones' },
+        { picker: 'secondaryIconPicker', icon: 'secondaryIcon', color: 'secondaryIconColor', device: () => settings.secondary, fallback: 'speaker' },
+      ];
+    }
+
+    // What a picker shows: the key's or dial's own icon and color, or - for each it doesn't override - its device's:
+    // the one picked for it, or until one is, the device's default icon and the key's or dial's own color. Mirrors
+    // iconFor() in device-icons.ts and ChooseIcon() in DeviceIcons.cpp.
+    function iconChoice(target) {
+      const device = target.device();
+      const picked = deviceIcons()[deviceIconKey(device)];
+      const choice = {};
+      for (const field of Object.keys(ICON_FIELDS)) {
+        const own = settings[target[field]];
+        if (overrides(field)) choice[field] = own;
+        else if (isPicked(picked, field)) choice[field] = picked[field];
+        else choice[field] = (field === 'icon' && defaultDeviceIcon(device)) || own;
+      }
+      return choice;
+    }
+
+    // Keeps an icon or color picked here: as the key's or dial's own, or as its device's, in the global settings. A
+    // device's color that's reset stays picked, as the icon's own.
+    function chooseIcon(target, field, value) {
+      if (overrides(field)) {
+        settings[target[field]] = value;
+        saveSettings();
+        return;
+      }
+      const key = deviceIconKey(target.device());
+      if (!key) return;
+      const icons = { ...deviceIcons() };
+      icons[key] = { ...icons[key], [field]: value };
+      globalSettings.deviceIcons = icons;
+      send("setGlobalSettings", globalSettings);
+      renderAllIconPickers();
+    }
+
+    function renderIconPicker(target) {
+      const picker = document.getElementById(target.picker);
       while (picker.firstChild) picker.removeChild(picker.firstChild);
 
-      const selectedIcon = settings[settingsKey] || defaultId;
-      const direction = currentDirection();
-      // Speakers are output-only and mics are input-only, so hide whichever doesn't apply (Both takes either).
+      const selectedIcon = iconChoice(target).icon || target.fallback;
+      // Speakers are output-only and mics are input-only, so hide whichever doesn't apply (Both takes either - but a
+      // device's own icon is for its own direction).
+      const device = overrides('icon') ? undefined : target.device();
+      const direction = (device && typeof device == 'object' && device.direction) || currentDirection();
       const hiddenIconId = { input: 'speaker', output: 'mic' }[direction];
 
       (availableIcons || []).forEach(icon => {
@@ -607,7 +831,7 @@
         option.type = 'button';
         option.className = icon.id === selectedIcon ? 'on' : '';
         option.title = icon.label;
-        option.onclick = () => selectIcon(pickerId, settingsKey, defaultId, icon.id);
+        option.onclick = () => chooseIcon(target, 'icon', icon.id);
         const img = document.createElement('img');
         img.src = `../AudioDevicesIcons/${icon.id}.png`;
         img.alt = icon.label;
@@ -616,20 +840,43 @@
       });
     }
 
-    function selectIcon(pickerId, settingsKey, defaultId, id) {
-      settings[settingsKey] = id;
-      renderIconPicker(pickerId, settingsKey, defaultId);
-      saveSettings();
+    function renderAllIconPickers() {
+      if (isVolumeAction) fillIconDeviceList();
+      for (const target of iconTargets()) renderIconPicker(target);
+      applyIconColorInputs();
     }
 
-    function renderAllIconPickers() {
-      if (isSetAction) {
-        renderIconPicker('iconPicker', 'icon', 'headphones');
-      } else {
-        renderIconPicker('primaryIconPicker', 'primaryIcon', 'headphones');
-        renderIconPicker('secondaryIconPicker', 'secondaryIcon', 'speaker');
+    // The dial's "Icon for" list: the connected devices in its direction, starting on the one it follows now (as the
+    // plugin reported it, in defaultDeviceIds).
+    var iconDeviceId,
+      defaultDeviceIds;
+
+    function fillIconDeviceList() {
+      const select = document.getElementById('iconDevice');
+      while (select.firstChild) select.removeChild(select.firstChild);
+      const devices = devicesFor(currentDirection()) || {};
+      const ids = Object.keys(devices)
+        .filter(id => devices[id].state === 'connected')
+        .sort((a, b) => devices[a].displayName.localeCompare(devices[b].displayName));
+      const role = document.getElementById('communicationRole').checked ? 'communication' : 'default';
+      const followed = ((defaultDeviceIds || {})[currentDirection()] || {})[role];
+      if (!ids.includes(iconDeviceId)) iconDeviceId = ids.includes(followed) ? followed : ids[0];
+      for (const id of ids) {
+        const option = document.createElement('option');
+        option.setAttribute('value', id);
+        option.setAttribute('label', stripNumberPrefix(devices[id].displayName) + (id === followed ? ' (current)' : ''));
+        select.appendChild(option);
       }
-      applyIconColorInputs();
+      if (iconDeviceId) select.value = iconDeviceId;
+    }
+
+    function iconDevice() {
+      return (devicesFor(currentDirection()) || {})[iconDeviceId];
+    }
+
+    function selectIconDevice() {
+      iconDeviceId = document.getElementById('iconDevice').value;
+      renderAllIconPickers();
     }
 
     // Fallback swatches shown when no color has been explicitly chosen yet; leaving a color
@@ -639,30 +886,39 @@
       iconDarkColor: '#606060',
       primaryIconColor: '#ffffff',
       secondaryIconColor: '#ffffff',
+      iconColor: '#ffffff',
     };
 
     function applyIconColorInputs() {
-      for (const key of Object.keys(ICON_COLOR_DEFAULTS)) {
-        const el = document.getElementById(key);
-        if (el) el.value = settings[key] || ICON_COLOR_DEFAULTS[key];
+      for (const target of iconTargets()) {
+        document.getElementById(target.color).value = iconChoice(target).color || ICON_COLOR_DEFAULTS[target.color];
       }
+      document.getElementById('iconDarkColor').value = settings.iconDarkColor || ICON_COLOR_DEFAULTS.iconDarkColor;
     }
 
-    function updateIconColor(settingsKey) {
-      settings[settingsKey] = document.getElementById(settingsKey).value;
+    // A color input is named after the setting it's saved in. A Set key's Off color is always its own; the others go
+    // wherever their picker's icon does (see chooseIcon).
+    function setIconColor(inputId, value) {
+      const target = iconTargets().find(target => target.color === inputId);
+      if (target) {
+        chooseIcon(target, 'color', value);
+        return;
+      }
+      settings[inputId] = value;
       saveSettings();
+    }
+
+    function updateIconColor(inputId) {
+      setIconColor(inputId, document.getElementById(inputId).value);
     }
 
     function resetIconColors() {
-      for (const key of Object.keys(ICON_COLOR_DEFAULTS)) settings[key] = '';
-      applyIconColorInputs();
-      saveSettings();
+      setIconColor('iconBrightColor', '');
+      setIconColor('iconDarkColor', '');
     }
 
-    function resetIconColor(settingsKey) {
-      settings[settingsKey] = '';
-      applyIconColorInputs();
-      saveSettings();
+    function resetIconColor(inputId) {
+      setIconColor(inputId, '');
     }
 
     function receivedDataFromPlugin(message) {
@@ -696,8 +952,15 @@
       document.getElementById('hideUnavailable').checked = settings.hideUnavailable !== false;
       document.getElementById('hideDeviceType').checked = settings.hideDeviceType !== false;
 
+      document.getElementById('nameFormat').value = settings.nameFormat === 'endpoint' ? 'endpoint' : 'interface';
+      // 1 to 10%, 5% by default - as DEFAULT_VOLUME_STEP in device-volume.ts and DialSettings.h have it.
+      const volumeStep = Math.round(Number(settings.volumeStep)) || 5;
+      document.getElementById('volumeStep').value = Math.min(10, Math.max(1, volumeStep));
+      showVolumeStep();
+
       inputDevices = payload.inputDevices;
       outputDevices = payload.outputDevices;
+      defaultDeviceIds = payload.defaultDeviceIds;
 
       setupForDirection();
       updateDeviceLists();
@@ -707,6 +970,13 @@
     }
 
     function saveSettings() {
+      if (isVolumeAction) saveDialSettings();
+      else saveKeySettings();
+      // A key's devices - or the dial's direction and role - decide whose icons its pickers show.
+      renderAllIconPickers();
+    }
+
+    function saveKeySettings() {
       for (const slot of deviceSlots()) {
         const selector = document.getElementById(`${slot}Device`);
         const id = selector.value;
@@ -726,6 +996,27 @@
       send("setSettings", settings);
     }
 
+    // The step slider's value, shown as it's dragged (it's saved once it's let go).
+    function showVolumeStep() {
+      document.getElementById('volumeStepValue').textContent = `${document.getElementById('volumeStep').value}%`;
+    }
+
+    // The volume dial's settings - its icon and color are saved as they're picked, as for the keys'. Mirrors
+    // DialSettings in the Node plugin's types.ts and the exe's DialSettings.h.
+    function saveDialSettings() {
+      const direction = currentDirection();
+      // "All" follows the default device, and switches both.
+      const role = document.getElementById('allRole').checked ? 'all'
+        : document.getElementById('communicationRole').checked ? 'communication' : 'default';
+      // Its "Icon for" list starts again on the device it follows once that's another.
+      if (direction !== settings.direction || role !== settings.role) iconDeviceId = undefined;
+      settings.direction = direction;
+      settings.role = role;
+      settings.nameFormat = document.getElementById('nameFormat').value;
+      settings.volumeStep = Number(document.getElementById('volumeStep').value) || 5;
+      send("setSettings", settings);
+    }
+
     // The buttons that open Windows' own sound settings. They show the Sound keys' own images once the plugin
     // sends them (it reads the icon from Windows); until then, or without them, the white icons shipped with it.
     function openSoundWindow(event) {
@@ -738,8 +1029,15 @@
     }
 
     function setupForAction() {
+      // The dial has no Both, nor devices to match - and so none of their explanations - and explains its roles itself.
+      for (const id of ['bothLabel', 'roleHint', 'matchingRow', 'matchingHint', 'devicesSection']) {
+        document.getElementById(id).classList.toggle('hidden', isVolumeAction);
+      }
+      for (const id of ['dialDirectionHint', 'dialRoleHint', 'dialSection']) {
+        document.getElementById(id).classList.toggle('hidden', !isVolumeAction);
+      }
       document.getElementById('setDirectionHint').classList.toggle('hidden', !isSetAction);
-      document.getElementById('toggleDirectionHint').classList.toggle('hidden', isSetAction);
+      document.getElementById('toggleDirectionHint').classList.toggle('hidden', isSetAction || isVolumeAction);
       document.getElementById('iconDiv').classList.toggle('hidden', !isSetAction);
       document.getElementById('primaryIconDiv').classList.toggle('hidden', isSetAction);
       document.getElementById('secondaryIconDiv').classList.toggle('hidden', isSetAction);
@@ -770,13 +1068,15 @@
       }
     }
 
-    // The demo has every feature, but each key only switches devices a few times - the plugin counts them in
-    // the key's settings ("demoSwitchesUsed", see useSwitch() in edition.ts) and draws the number left on the
-    // key; its note here shows it too. The demo is Node-only, so the exe never reaches this.
+    // The demo has every feature, but each key (and each volume dial) only switches devices a few times - the plugin
+    // counts them in its settings ("demoSwitchesUsed", see useSwitch() in edition.ts) and shows the number left on
+    // the key, or on the dial's screen while a device is picked; its note here shows it too. The demo is Node-only,
+    // so the exe never reaches this.
     const DEMO_SWITCHES_PER_KEY = 10;
 
     function setupForEdition() {
       if (!isDemo) return;
+      document.getElementById('demoControl').textContent = isVolumeAction ? 'dial' : 'key';
       document.getElementById('demoBanner').classList.remove('hidden');
       renderDemoSwitches();
     }
@@ -801,7 +1101,10 @@
       const action = JSON.parse(inActionInfo);
       actionInfo = action.action;
       isSetAction = actionInfo.endsWith(".set");
+      isVolumeAction = actionInfo.endsWith(".volume");
       settings = (action.payload && action.payload.settings) ? action.payload.settings : {};
+      for (const field of Object.keys(ICON_FIELDS)) settings[ICON_FIELDS[field].setting] = savedOverride(field);
+      setupForIcons();
       document.getElementById('version').textContent = info.plugin && info.plugin.version ? `v${info.plugin.version}` : '';
       // The demo build's UUID ends in "-demo" ("...-node-demo"; there's no exe demo).
       const pluginUUID = (info.plugin && info.plugin.uuid) || '';
@@ -828,7 +1131,8 @@
       };
     };
 
-    // "Show help text" is a global setting, so ticking it once applies to every button's panel.
+    // "Show help text" is a global setting, so ticking it once applies to every button's panel. The device icons
+    // (see chooseIcon) are kept there too.
     var globalSettings = {};
 
     function receivedGlobalSettings(message) {
@@ -837,6 +1141,8 @@
       document.getElementById('showHelp').checked = showHelp;
       document.body.classList.toggle('show-help', showHelp);
       document.getElementById('deviceDetails').open = globalSettings.deviceDetailsOpen === true;
+      // The device icons are kept here too.
+      renderAllIconPickers();
     }
 
     // Whether "Device details" is expanded is remembered globally too, so it stays open across buttons.

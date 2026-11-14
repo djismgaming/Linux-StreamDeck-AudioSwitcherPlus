@@ -52,6 +52,10 @@ export type ButtonSettings = {
 	matchStrategy: DeviceMatchStrategy;
 	hideUnavailable?: boolean;
 	hideDeviceType?: boolean;
+	// Whether the key shows its own icons and colors (below) rather than its devices' - see overridesDeviceIcons() and
+	// overridesDeviceColors(). A Set key's Off color (iconDarkColor) is its own either way.
+	overrideDeviceIcons?: boolean;
+	overrideDeviceColors?: boolean;
 	// "Set" action only.
 	icon?: string;
 	iconBrightColor?: string;
@@ -63,4 +67,42 @@ export type ButtonSettings = {
 	secondaryIconColor?: string;
 	// Demo only: how many times this key has switched devices - see useSwitch() in edition.ts.
 	demoSwitchesUsed?: number;
+};
+
+/** What the volume dial's title shows: its device's name (interface name) or its device type (endpoint name). */
+export type DialNameFormat = "interface" | "endpoint";
+
+/** Mirrors DialSettings.h/.cpp - the "Audio Device Volume" dial's persisted settings. */
+export type DialSettings = {
+	// The dial follows whichever device Windows has as this direction's default for this role ("all": the default
+	// device), and a device picked on its touchscreen is made the device for this role ("all": for both).
+	direction: AudioDeviceDirection;
+	role: ButtonRole;
+	nameFormat?: DialNameFormat;
+	// Percent per tick of the dial.
+	volumeStep?: number;
+	// Whether the dial shows its own icon and color (below) rather than its device's - see overridesDeviceIcons() and
+	// overridesDeviceColors().
+	overrideDeviceIcons?: boolean;
+	overrideDeviceColors?: boolean;
+	icon?: string;
+	iconColor?: string;
+	// Demo only: how many times this dial has switched devices - see useSwitch() in edition.ts.
+	demoSwitchesUsed?: number;
+};
+
+/**
+ * An icon and color picked for a device, shown by every key and dial showing that device unless it overrides them.
+ * Kept in the plugin's global settings, under "deviceIcons" by deviceIconKey(). Mirrors DeviceIcons.h.
+ */
+export type DeviceIcon = {
+	icon?: string;
+	// "#RRGGBB", or empty to keep the icon file's own color. Unset if none's picked.
+	color?: string;
+};
+
+/** A device's master volume (0-1) and whether it's muted, as Windows reports them. */
+export type VolumeState = {
+	volume: number;
+	muted: boolean;
 };

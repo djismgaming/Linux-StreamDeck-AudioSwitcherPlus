@@ -22,7 +22,12 @@ export async function handlePropertyInspectorMessage(event: string | undefined):
 		await streamDeck.ui.sendToPropertyInspector({
 			event,
 			outputDevices: snapshot?.output.devices ?? {},
-			inputDevices: snapshot?.input.devices ?? {}
+			inputDevices: snapshot?.input.devices ?? {},
+			// Which device each direction and role has now - the one a dial follows, whose icon its panel shows first.
+			defaultDeviceIds: {
+				output: { default: snapshot?.output.defaultDeviceId ?? "", communication: snapshot?.output.communicationsDeviceId ?? "" },
+				input: { default: snapshot?.input.defaultDeviceId ?? "", communication: snapshot?.input.communicationsDeviceId ?? "" }
+			}
 		});
 		return;
 	}

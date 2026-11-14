@@ -18,6 +18,7 @@ install(
   ../../shared/propertyinspector
   ../../shared/AudioDevicesIcons
   ../../shared/SettingsIcons
+  ../../shared/layouts
   DESTINATION
   ${CMAKE_INSTALL_PREFIX}
 )

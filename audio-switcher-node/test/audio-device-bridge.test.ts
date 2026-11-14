@@ -38,8 +38,22 @@ test("a device ID is only ever data, never evaluated as PowerShell", { skip }, a
 		`'; New-Item -ItemType File -Path '${marker}'; '`
 	]) {
 		assert.equal(await bridge.setDefaultDevice("default", deviceId), false);
+		assert.equal(await bridge.setVolume(deviceId, { volume: 0.5, muted: false }), false);
+		assert.deepEqual(await bridge.watchVolumes([deviceId]), {});
 	}
 	assert.equal(fs.existsSync(marker), false);
+});
+
+test("watching volumes returns the state of each device that can be read", { skip }, async () => {
+	const snapshot = await bridge.getSnapshot();
+	const deviceIds = [snapshot.output.defaultDeviceId, snapshot.input.defaultDeviceId].filter(Boolean);
+	const states = await bridge.watchVolumes([...deviceIds, "not-a-device"]);
+	assert.deepEqual(Object.keys(states).sort(), [...deviceIds].sort());
+	for (const state of Object.values(states)) {
+		assert.ok(state.volume >= 0 && state.volume <= 1);
+		assert.equal(typeof state.muted, "boolean");
+	}
+	assert.deepEqual(await bridge.watchVolumes([]), {});
 });
 
 test("the process restarts on the next request after stopping", { skip }, async () => {

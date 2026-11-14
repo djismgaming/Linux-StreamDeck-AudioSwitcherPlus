@@ -1,6 +1,6 @@
 import streamDeck from "@elgato/streamdeck";
 import { AudioBridge } from "./audio-device-bridge";
-import type { AudioDeviceRole, AudioSnapshot } from "./types";
+import type { AudioDeviceRole, AudioSnapshot, VolumeState } from "./types";
 
 /**
  * Refreshes are driven by Windows' own device-change notifications, relayed by the bridge process, so
@@ -16,6 +16,7 @@ const CHANGE_DEBOUNCE_MS = 150;
 const IDLE_SHUTDOWN_MS = 60000;
 
 type Listener = (snapshot: AudioSnapshot) => void;
+type VolumeListener = (deviceId: string, state: VolumeState) => void;
 
 /** One shared bridge process and snapshot for every visible button, rather than one per button. */
 class AudioDeviceService {
@@ -26,7 +27,10 @@ class AudioDeviceService {
 				streamDeck.logger.warn(`Audio device notifications unavailable - polling every ${FALLBACK_POLL_MS / 1000}s instead`);
 			}
 		},
-		onLog: (message) => streamDeck.logger.warn(message)
+		onLog: (message) => streamDeck.logger.warn(message),
+		onVolume: (deviceId, state) => {
+			for (const listener of this.volumeListeners) listener(deviceId, state);
+		}
 	});
 	private snapshot: AudioSnapshot | undefined;
 	private visibleCount = 0;
@@ -36,6 +40,10 @@ class AudioDeviceService {
 	private listeners = new Set<Listener>();
 	private refreshInFlight: Promise<AudioSnapshot> | undefined;
 	private refreshAgain = false;
+	private volumeListeners = new Set<VolumeListener>();
+	// Per device, the volume still to be written, and the write loop working through them (see setVolume).
+	private volumeTargets = new Map<string, VolumeState>();
+	private volumeWriters = new Map<string, Promise<void>>();
 
 	getSnapshot(): AudioSnapshot | undefined {
 		return this.snapshot;
@@ -117,6 +125,47 @@ class AudioDeviceService {
 		while (this.refreshInFlight) await this.refreshInFlight.catch(() => undefined);
 		await this.refresh().catch((error) => streamDeck.logger.error("Post-set audio device refresh failed", error));
 		return ok;
+	}
+
+	/** Listens for volume changes made outside the plugin to the devices last passed to {@link watchVolumes}. */
+	subscribeVolume(listener: VolumeListener): () => void {
+		this.volumeListeners.add(listener);
+		return () => this.volumeListeners.delete(listener);
+	}
+
+	/**
+	 * Watches exactly these devices' volume from now on, and returns each one's current state. A restarted bridge
+	 * process has forgotten them, so call this again after every refresh - which the restart sets off.
+	 */
+	watchVolumes(deviceIds: string[]): Promise<Record<string, VolumeState>> {
+		return this.bridge.watchVolumes(deviceIds);
+	}
+
+	/**
+	 * Sets a device's volume and mute. A dial turned quickly asks faster than the bridge can answer, so while a
+	 * write is under way, only the latest volume asked for is written next - those in between are skipped.
+	 */
+	setVolume(deviceId: string, state: VolumeState): Promise<void> {
+		this.volumeTargets.set(deviceId, state);
+		const running = this.volumeWriters.get(deviceId);
+		if (running) return running;
+
+		const writer = (async () => {
+			try {
+				for (let target = this.volumeTargets.get(deviceId); target; target = this.volumeTargets.get(deviceId)) {
+					this.volumeTargets.delete(deviceId);
+					const ok = await this.bridge.setVolume(deviceId, target).catch((error) => {
+						streamDeck.logger.error("Failed to set the volume", error);
+						return false;
+					});
+					if (!ok) streamDeck.logger.warn(`Couldn't set the volume of ${deviceId}`);
+				}
+			} finally {
+				this.volumeWriters.delete(deviceId);
+			}
+		})();
+		this.volumeWriters.set(deviceId, writer);
+		return writer;
 	}
 
 	private scheduleRefresh(): void {
