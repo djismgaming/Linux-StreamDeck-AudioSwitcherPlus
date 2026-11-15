@@ -25,11 +25,14 @@ const DEFAULT_VOLUME_STEP = 5;
 const MAX_VOLUME_STEP = 10;
 // The icon and bar while muted, or without a device to show.
 const DIMMED_OPACITY = 0.4;
+// "Muted" is red, like the line the layout draws across the icon; a volume is white.
+const MUTED_COLOR = "#ff3b30";
+const VALUE_COLOR = "#ffffff";
 // How long picking a device lasts without a turn or a tap before the dial goes back to the volume, switching nothing.
 const SELECT_TIMEOUT_MS = 10_000;
-// The touchscreen while picking a device (shared/layouts/), and the one for the volume, as in the manifest.
+// The touchscreen while picking a device, and the one for the volume, as in the manifest (both in shared/layouts/).
 const SELECT_LAYOUT = "layouts/select-device.json";
-const VOLUME_LAYOUT = "$B1";
+const VOLUME_LAYOUT = "layouts/volume.json";
 
 // While a device is being picked on the touchscreen: the one shown, the devices' icons as they're shown, and the timer
 // that gives up on it.
@@ -108,7 +111,8 @@ function selectionName(device: AudioDeviceInfo, devices: AudioDeviceInfo[], sett
 /**
  * Turns the volume of the device Windows has as the default (or communications) device up and down, and mutes it -
  * the counterpart of the "com.morganscruggs.audioswitcherplus.volume" dial in AudioSwitcherStreamDeckPlugin.cpp. Its
- * touchscreen shows the device's name, its volume and a bar, in Stream Deck's built-in "$B1" layout. Tapping the
+ * touchscreen shows the device's name, its volume and a bar, laid out as Stream Deck's built-in "$B1" layout but with a
+ * larger icon (shared/layouts/volume.json), which a red line crosses while the device is muted. Tapping the
  * touchscreen picks another device instead: turning goes through the devices, and tapping again (or pressing the dial)
  * switches to the one shown.
  */
@@ -350,12 +354,14 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 		const device = this.device(dial);
 		const state = device && this.volumes.get(dial.deviceId);
 		const percent = state ? Math.round(state.volume * 100) : 0;
-		const opacity = state && !state.muted ? 1 : DIMMED_OPACITY;
+		const muted = !!state?.muted;
+		const opacity = state && !muted ? 1 : DIMMED_OPACITY;
 		dial.action
 			.setFeedback({
 				title: device ? deviceName(device, dial.settings) : "No device",
 				icon: dial.icon ? { value: dial.icon, opacity } : { opacity },
-				value: !state ? "" : state.muted ? "Muted" : `${percent}%`,
+				muted: { enabled: muted },
+				value: { value: !state ? "" : muted ? "Muted" : `${percent}%`, color: muted ? MUTED_COLOR : VALUE_COLOR },
 				indicator: { value: percent, opacity }
 			})
 			.catch((error) => streamDeck.logger.error("Failed to set feedback", error));

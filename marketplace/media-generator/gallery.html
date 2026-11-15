@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <title>Audio Switcher Gallery</title>
 <!-- Source for the Marketplace gallery PNGs (1920x960) and the app icon (288x288). Render with render.ps1;
-     each slide is selected by URL hash (#thumbnail, the listing card; #1..#6, the gallery; #icon). Key images are the plugin's own icons from
+     each slide is selected by URL hash (#thumbnail, the listing card; #1..#8, the gallery; #icon). Key images are the plugin's own icons from
      shared/AudioDevicesIcons, recolored with a CSS mask the same way png-recolor.ts does (keep alpha, replace
      RGB). The settings panels are the real shared/propertyinspector/index.html, fed fake device data, so they
      stay true to the plugin when the PI changes. Device names are generic Windows ones, not real products.
      With ?demo, every slide gets a demo badge, the settings panels run as the demo, and the icon gets a DEMO
-     ribbon. Slides #3 and #5 are also animated, as 1920x1080 MP4s (the Marketplace's video size), by
+     ribbon. Slides #3, #5 and #7 are also animated, as 1920x1080 MP4s (the Marketplace's video size), by
      animate.ps1 - see ANIMATIONS in the script. render.ps1 writes each listing's images and videos into its own
      folder, alongside its description: marketplace/full/ and marketplace/demo/. -->
 <style>
@@ -131,6 +131,42 @@
   .ribbon { position: absolute; left: 34.42%; top: 76.90%; width: 100%; height: 15.03%; padding-bottom: 5.85px;
     transform: rotate(-45deg); background: var(--red); border: 3.5px solid #14161c; display: grid; place-items: center;
     color: #fff; font-size: 32px; font-weight: 700; line-height: 1; }
+
+  /* ---- Stream Deck +: a dial with its part of the touchscreen above it (200x100 there), drawn at --s pixels per
+     touchscreen pixel as the plugin lays it out - shared/layouts/volume.json for the volume (Stream Deck's
+     built-in $B1 layout with a larger icon), and shared/layouts/select-device.json while a device is picked. ---- */
+  .dialunit { --s: 2; display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 22px);
+    padding: calc(var(--s) * 18px); border-radius: calc(var(--s) * 18px); background: linear-gradient(#2b2d33, #1a1b1f);
+    box-shadow: 0 40px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); }
+  .strip { position: relative; width: calc(var(--s) * 200px); height: calc(var(--s) * 100px); border-radius: calc(var(--s) * 4px);
+    background: #000; box-shadow: 0 0 0 3px #111; overflow: hidden; }
+  .strip > * { position: absolute; }
+  .strip .glyph { inset: auto; }
+  .strip .t { color: #fff; font-size: calc(var(--s) * 15px); font-weight: 600; line-height: calc(var(--s) * 24px);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .strip .v { color: #fff; font-size: calc(var(--s) * 22px); line-height: calc(var(--s) * 32px); text-align: right; }
+  .strip .v.muted { color: var(--red); }
+  .strip .bar { border-radius: 999px; background: #3a3a3a; overflow: hidden; }
+  .strip .bar span { display: block; height: 100%; border-radius: 999px; background: #fff; }
+  .strip .count { color: var(--red); font-size: calc(var(--s) * 12px); font-weight: 600; line-height: calc(var(--s) * 16px); text-align: right; }
+  /* A tap on the touchscreen (the animations), ringing the device's icon so it doesn't hide it. */
+  .strip .tap { width: calc(var(--s) * 64px); height: calc(var(--s) * 64px); margin: calc(var(--s) * -32px) 0 0 calc(var(--s) * -32px);
+    border-radius: 50%; border: calc(var(--s) * 3px) solid var(--accent); background: rgba(124,92,255,.18); }
+  .knob { position: relative; width: calc(var(--s) * 64px); height: calc(var(--s) * 64px); border-radius: 50%; transform: rotate(var(--turn, 0deg));
+    background: repeating-conic-gradient(#2a2c31 0 4deg, #202226 4deg 8deg);
+    box-shadow: 0 0 0 3px #111, 0 8px 18px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.1); }
+  .knob::before { content: ""; position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #44474f, #1c1d21 75%); }
+  .knob::after { content: ""; position: absolute; left: 47%; top: 6%; width: 6%; height: 20%; border-radius: 99px; background: #d8dbe2; }
+  /* A dial being turned or pressed (the animations), ringed - and pressed in. */
+  .knob.turn, .knob.press { box-shadow: 0 0 0 3px #111, 0 0 0 9px var(--accent), 0 8px 18px rgba(0,0,0,.6); }
+  .knob.press { transform: rotate(var(--turn, 0deg)) scale(.9); }
+  /* A caption under a dial, as under a key - but as wide as the dial, so a longer one wraps. */
+  [data-dialbox] .cap { max-width: calc(2 * 236px); margin-left: auto; margin-right: auto; }
+  /* Slide 7's video (?frame) has a layout of its own: one dial, where the image has three. */
+  body:not(.frame) .frame-only, body.frame .still-only { display: none !important; }
+  /* Its captions, each lit while the dial does what it says. */
+  .callout[data-act] { opacity: .35; }
+  .callout[data-act].on { opacity: 1; }
 
   /* ---- The thumbnail's feature chips ---- */
   .chips { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 46px; }
@@ -319,6 +355,51 @@
   </div>
 </section>
 
+<!-- 7. The volume dial (Stream Deck +). The image shows turning, pressing and tapping it, a dial for each, the third
+     picking a device (Headphones, between Earbuds and Speakers in the list). The video is a single dial beside the
+     three captions, doing each in turn (see dialFrames). Titles show the device type, which reads better than these
+     generic device names. -->
+<section class="slide" id="s7">
+  <div class="still-only" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+    <span class="tag">Stream Deck +</span>
+    <h2 style="text-align:center;">A volume dial for your audio device</h2>
+    <p class="lead" style="text-align:center; margin-top:14px;">It follows whichever device is active: turn it for the volume, press it to mute, or tap its screen to switch.</p>
+    <div style="display:flex; gap:80px; margin-top:56px;">
+      <div data-dialbox><div class="dialunit" data-dial='{"title":"Speakers","icon":"speaker","percent":64}'></div><div class="cap"><b>Turn</b>Volume up and down</div></div>
+      <div data-dialbox><div class="dialunit" data-dial='{"title":"Headphones","icon":"headphones","color":"#3ddc84","percent":55,"muted":true}'></div><div class="cap"><b>Press</b>Mute and unmute</div></div>
+      <div data-dialbox><div class="dialunit" data-dial='{"title":"Headphones","icon":"headphones","color":"#3ddc84","select":{"prev":["Earbuds","#4cc9f0"],"next":["speaker",""]},"left":7}'></div><div class="cap"><b>Tap the screen</b>Turn to a device, tap to switch</div></div>
+    </div>
+  </div>
+  <div class="frame-only" style="flex:1; display:flex; align-items:center; gap:120px;">
+    <div class="col" style="flex:1;">
+      <span class="tag">Stream Deck +</span>
+      <h2 style="text-wrap:balance;">A volume dial for your audio device</h2>
+      <p class="lead">It follows whichever device is active.</p>
+      <div class="callouts" style="margin-top:44px;">
+        <div class="callout" data-act="turn"><div class="n">1</div><div><h3>Turn</h3><p>Volume up and down</p></div></div>
+        <div class="callout" data-act="press"><div class="n">2</div><div><h3>Press</h3><p>Mute and unmute</p></div></div>
+        <div class="callout" data-act="tap"><div class="n">3</div><div><h3>Tap the screen</h3><p>Turn to a device, tap to switch</p></div></div>
+      </div>
+    </div>
+    <div class="dialunit" id="volume-dial" style="--s:2.7;" data-dial='{"title":"Speakers","icon":"speaker","percent":40}'></div>
+  </div>
+</section>
+
+<!-- 8. Dial settings: the Behavior and Dial & icon sections of the real property inspector, for a volume dial. -->
+<section class="slide" id="s8" style="align-items:center; gap:90px;">
+  <div class="pi" data-pi='{"action":"volume","sections":[0,2],"maxHeight":800,"settings":{"direction":"output","role":"all","nameFormat":"endpoint","volumeStep":5,"overrideDeviceIcons":false,"overrideDeviceColors":false,"demoSwitchesUsed":3}}'></div>
+  <div class="col">
+    <span class="tag">Dial settings</span>
+    <h2>Set the dial up your way</h2>
+    <div class="callouts" style="margin-top:44px;">
+      <div class="callout"><div class="n">1</div><div><h3>Follows the active device</h3><p>Output or input, for Default, Communications or All - picking a device sets both with All.</p></div></div>
+      <div class="callout"><div class="n">2</div><div><h3>Name or type</h3><p>Show the device's name or its type above the volume.</p></div></div>
+      <div class="callout"><div class="n">3</div><div><h3>Your step</h3><p>1 to 10% per click, 5% to start.</p></div></div>
+      <div class="callout"><div class="n">4</div><div><h3>Each device's icon</h3><p>The same icon as on your keys, or one just for the dial.</p></div></div>
+    </div>
+  </div>
+</section>
+
 <!-- App icon, rendered at 288x288 -->
 <section class="slide" id="sicon"><div data-appicon style="width:288px; height:288px;"></div></section>
 
@@ -333,11 +414,14 @@
   if (params.has("video")) document.documentElement.classList.add("video");
   const n = location.hash.slice(1) || "thumbnail";
 
-  // ---- Animations: slides #3 and #5 also come as looping videos (animate.ps1). Each is a list of frames - states of
+  // ---- Animations: slides #3, #5 and #7 also come as looping videos (animate.ps1). Each is a list of frames - states of
   // the slide, each held for `ms` and then faded into the next over `fade` ms, the last into the first. ?frame=<i>
-  // shows frame i in place of the still image, and ?timeline lists the frames' timings in the page's title. ----
+  // shows frame i in place of the still image (in slide #7's case, a layout of its own: see .frame-only), and
+  // ?timeline lists the frames' timings in the page's title. ----
+  if (params.has("frame")) document.body.classList.add("frame");
   const FADE = 300;
   const TAP = 40;  // into and out of a pressed key: a cut, near enough
+  const PRESS = 150;  // into and out of a press or tap on the dial: quick, but seen
   const OFF = "#606060";
 
   // #3: Set keys switching. The output moves between the headphones and the speakers and the mic comes on as their
@@ -415,7 +499,53 @@
     }));
   }
 
-  const ANIMATIONS = { 3: liveFrames, 5: customFrames };
+  // #7: one dial does each thing its captions say, under the one it's doing (`act`): it's turned up, pressed to mute
+  // and again to unmute, then its screen is tapped to pick a device, it's turned past Earbuds to Headphones, and the
+  // screen is tapped again to switch to it. A press or tap is held a moment before what it does shows, so it's seen.
+  function dialFrames() {
+    // [title, icon, color]: the outputs to pick from, in the order the plugin lists them (by name).
+    const EARBUDS = ["Earbuds", "Earbuds", "#4cc9f0"], HEADPHONES = ["Headphones", "headphones", "#3ddc84"], SPEAKERS = ["Speakers", "speaker", ""];
+    const LIST = [EARBUDS, HEADPHONES, SPEAKERS];
+    const volume = ([title, iconId, color], percent, extra) => ({ title, icon: iconId, color, percent, ...extra });
+    const picking = (device, extra) => {
+      const i = LIST.indexOf(device), [prev, next] = [-1, 1].map((step) => LIST[(i + step + LIST.length) % LIST.length]);
+      return { title: device[0], icon: device[1], color: device[2], select: { prev: prev.slice(1), next: next.slice(1) }, left: 7, ...extra };
+    };
+    const steps = [
+      { ms: 1000, act: "turn", dial: volume(SPEAKERS, 40) },
+      { ms: 260, act: "turn", dial: volume(SPEAKERS, 50, { knob: "turn", turn: 30 }) },
+      { ms: 260, act: "turn", dial: volume(SPEAKERS, 60, { knob: "turn", turn: 60 }) },
+      { ms: 260, act: "turn", dial: volume(SPEAKERS, 70, { knob: "turn", turn: 90 }) },
+      { ms: 1000, act: "turn", dial: volume(SPEAKERS, 70, { turn: 90 }) },
+      { ms: 300, act: "press", dial: volume(SPEAKERS, 70, { knob: "press", turn: 90 }) },
+      { ms: 600, act: "press", dial: volume(SPEAKERS, 70, { muted: true, knob: "press", turn: 90 }) },
+      { ms: 1100, act: "press", dial: volume(SPEAKERS, 70, { muted: true, turn: 90 }) },
+      { ms: 300, act: "press", dial: volume(SPEAKERS, 70, { muted: true, knob: "press", turn: 90 }) },
+      { ms: 600, act: "press", dial: volume(SPEAKERS, 70, { knob: "press", turn: 90 }) },
+      { ms: 1000, act: "press", dial: volume(SPEAKERS, 70, { turn: 90 }) },
+      { ms: 300, act: "tap", dial: volume(SPEAKERS, 70, { tap: true, turn: 90 }) },
+      { ms: 600, act: "tap", dial: picking(SPEAKERS, { tap: true, turn: 90 }) },
+      { ms: 1000, act: "tap", dial: picking(SPEAKERS, { turn: 90 }) },
+      { ms: 260, act: "tap", dial: picking(EARBUDS, { knob: "turn", turn: 120 }) },
+      { ms: 900, act: "tap", dial: picking(EARBUDS, { turn: 120 }) },
+      { ms: 260, act: "tap", dial: picking(HEADPHONES, { knob: "turn", turn: 150 }) },
+      { ms: 1000, act: "tap", dial: picking(HEADPHONES, { turn: 150 }) },
+      { ms: 300, act: "tap", dial: picking(HEADPHONES, { tap: true, turn: 150 }) },
+      { ms: 600, act: "tap", dial: volume(HEADPHONES, 55, { tap: true, turn: 150 }) },
+      { ms: 1800, act: "tap", dial: volume(HEADPHONES, 55, { turn: 150 }) },
+    ];
+    // A cut between the clicks of a turn, a short fade into, through and out of a press or tap, and FADE otherwise.
+    const fade = ({ dial }) => dial.knob === "turn" ? TAP : dial.knob === "press" || dial.tap ? PRESS : FADE;
+    return steps.map((step, i) => ({
+      ms: step.ms, fade: Math.min(fade(step), fade(steps[(i + 1) % steps.length])),
+      apply() {
+        document.getElementById("volume-dial").dataset.dial = JSON.stringify(step.dial);
+        document.querySelectorAll(".callout[data-act]").forEach((el) => el.classList.toggle("on", el.dataset.act === step.act));
+      },
+    }));
+  }
+
+  const ANIMATIONS = { 3: liveFrames, 5: customFrames, 7: dialFrames };
   if (ANIMATIONS[n]) {
     const frames = ANIMATIONS[n]();
     if (params.has("timeline")) document.title = JSON.stringify(frames.map(({ ms, fade }) => ({ ms, fade })));
@@ -474,6 +604,42 @@
       `<div${both ? ` class="both"` : ""}><span class="ic"><i class="glyph" style="--icon:${icon(id)}"></i></span>${name}</div>`).join("");
   });
 
+  // A dial and its part of the touchscreen (see .dialunit): {title, icon, color, percent, muted} for the volume, or
+  // with `select: {prev, next}` (each [icon, color]) while picking a device - in the demo, with the `left` switches
+  // it has. `knob`: "turn" or "press" rings the dial (pressed in, for "press"), turned `turn` degrees; `tap` shows a
+  // tap on the touchscreen. Each item sits where its layout puts it, in touchscreen pixels.
+  const at = (x, y, w, h) => `left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px); width:calc(var(--s) * ${w}px); height:calc(var(--s) * ${h}px);`;
+  const pixmap = (id, color, rect, opacity = 1) =>
+    `<i class="glyph" style="${rect} opacity:${opacity}; --icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`;
+  // The red line across a muted dial's icon: the SVG in shared/layouts/volume.json's "muted" item.
+  const MUTED_LINE = `<path d="M14 14 50 50" stroke="#000" stroke-width="11" stroke-linecap="round"/>`
+    + `<path d="M14 14 50 50" stroke="#ff3b30" stroke-width="5" stroke-linecap="round"/>`;
+  document.querySelectorAll(".dialunit[data-dial]").forEach((unit) => {
+    const dial = JSON.parse(unit.dataset.dial);
+    let screen;
+    if (dial.select) {
+      screen = `<div class="t" style="${at(16, 10, 168, 24)} text-align:center;">${dial.title}</div>`
+        + pixmap(dial.select.prev[0], dial.select.prev[1], at(24, 52, 28, 28), .5)
+        + pixmap(dial.icon, dial.color, at(72, 38, 56, 56))
+        + pixmap(dial.select.next[0], dial.select.next[1], at(148, 52, 28, 28), .5)
+        + (DEMO ? `<div class="count" style="${at(136, 82, 56, 16)}">${dial.left} left</div>` : "");
+    } else {
+      // Muted, the plugin dims the icon and the bar, crosses the icon out (the layout's "muted" item) and shows
+      // "Muted" in red.
+      const opacity = dial.muted ? .4 : 1;
+      screen = `<div class="t" style="${at(16, 10, 136, 24)}">${dial.title}</div>`
+        + pixmap(dial.icon, dial.color, at(12, 35, 64, 64), opacity)
+        + (dial.muted ? `<svg style="${at(12, 35, 64, 64)}" viewBox="0 0 64 64">${MUTED_LINE}</svg>` : "")
+        + `<div class="v${dial.muted ? " muted" : ""}" style="${at(84, 40, 100, 32)}">${dial.muted ? "Muted" : `${dial.percent}%`}</div>`
+        + `<div class="bar" style="${at(84, 78, 100, 10)} opacity:${opacity};"><span style="width:${dial.percent}%"></span></div>`;
+    }
+    if (dial.tap) {
+      const [x, y] = dial.select ? [100, 66] : [44, 67];
+      screen += `<div class="tap" style="left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px);"></div>`;
+    }
+    unit.innerHTML = `<div class="strip">${screen}</div><div class="knob ${dial.knob ?? ""}" style="--turn:${dial.turn ?? 0}deg"></div>`;
+  });
+
   // ---- Property inspector: the real one, talking to a fake Stream Deck socket ----
   const PI_WIDTH = 380, PI_ZOOM = 2.05;
   // The demo is the same panel under the demo plugin's UUID.
@@ -502,7 +668,9 @@
         if (msg.event === "getGlobalSettings") reply("didReceiveGlobalSettings", { settings: { ...GLOBAL_SETTINGS, ...cfg.global } });
         if (msg.event !== "sendToPlugin") return;
         if (msg.payload.event === "getIconList") reply("sendToPropertyInspector", { event: "getIconList", icons: ICON_LIST });
-        if (msg.payload.event === "getDeviceList") reply("sendToPropertyInspector", { event: "getDeviceList", inputDevices: INPUTS, outputDevices: OUTPUTS });
+        // Which device each direction and role has now, for the dial's "Icon for" list.
+        if (msg.payload.event === "getDeviceList") reply("sendToPropertyInspector", { event: "getDeviceList", inputDevices: INPUTS, outputDevices: OUTPUTS,
+          defaultDeviceIds: { output: { default: "out-spk", communication: "out-hp" }, input: { default: "in-mic", communication: "in-hs" } } });
         if (msg.payload.event === "getSoundIcons") reply("sendToPropertyInspector", { event: "getSoundIcons", soundControlPanel: SOUND_KEYS["sound-control-panel"], soundSettings: SOUND_KEYS["sound-settings"] });
       },
     };

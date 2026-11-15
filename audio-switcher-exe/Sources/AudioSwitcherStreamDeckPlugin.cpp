@@ -174,6 +174,10 @@ constexpr std::string_view VOLUME_ACTION_ID{
 
 // The dial's icon and bar while muted, or without a device to show.
 constexpr double DIMMED_OPACITY = 0.4;
+// "Muted" is red, like the line the layout draws across the dial's icon; a
+// volume is white.
+constexpr std::string_view MUTED_COLOR {"#ff3b30"};
+constexpr std::string_view VALUE_COLOR {"#ffffff"};
 
 // Windows' System32 folder; empty if it can't be found.
 std::wstring SystemDirectory() {
@@ -587,10 +591,10 @@ std::string DialDeviceName(
 // tap before it goes back to the volume, switching nothing.
 constexpr auto SELECT_TIMEOUT = std::chrono::seconds(10);
 
-// The touchscreen while picking a device (shared/layouts/), and the one for
-// the volume, as in the manifest.
+// The touchscreen while picking a device, and the one for the volume, as in
+// the manifest (both in shared/layouts/).
 constexpr std::string_view SELECT_LAYOUT {"layouts/select-device.json"};
-constexpr std::string_view VOLUME_LAYOUT {"$B1"};
+constexpr std::string_view VOLUME_LAYOUT {"layouts/volume.json"};
 
 // The devices a dial can switch to: its direction's connected ones, by name.
 std::vector<AudioDeviceInfo> SelectableDevices(
@@ -1609,12 +1613,16 @@ void AudioSwitcherStreamDeckPlugin::RenderDial(const Dial& dial) {
       dial.context);
     return;
   }
+  // Laid out as Stream Deck's built-in $B1 layout but with a larger icon
+  // (shared/layouts/volume.json), which its "muted" item - a red line -
+  // crosses while the device is muted.
   const auto volume = ReadVolume(dial.watch.endpoint.Get());
   const auto percent = volume ? VolumePercent(volume->scalar) : 0;
-  const auto opacity = volume && !volume->muted ? 1.0 : DIMMED_OPACITY;
+  const auto muted = volume && volume->muted;
+  const auto opacity = volume && !muted ? 1.0 : DIMMED_OPACITY;
   std::string value;
   if (volume) {
-    value = volume->muted ? std::string {"Muted"} : std::format("{}%", percent);
+    value = muted ? std::string {"Muted"} : std::format("{}%", percent);
   }
   json icon = {{"opacity", opacity}};
   if (!dial.icon.empty()) {
@@ -1625,7 +1633,10 @@ void AudioSwitcherStreamDeckPlugin::RenderDial(const Dial& dial) {
       {"title",
        dial.deviceName.empty() ? std::string {"No device"} : dial.deviceName},
       {"icon", icon},
-      {"value", value},
+      {"muted", {{"enabled", muted}}},
+      {"value",
+       {{"value", value},
+        {"color", std::string {muted ? MUTED_COLOR : VALUE_COLOR}}}},
       {"indicator", {{"value", percent}, {"opacity", opacity}}},
     },
     dial.context);

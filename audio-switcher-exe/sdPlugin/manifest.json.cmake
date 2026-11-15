@@ -67,7 +67,7 @@
         "Encoder"
       ],
       "Encoder": {
-        "layout": "$B1",
+        "layout": "layouts/volume.json",
         "TriggerDescription": {
           "Rotate": "Volume / choose device",
           "Push": "Mute / switch device",

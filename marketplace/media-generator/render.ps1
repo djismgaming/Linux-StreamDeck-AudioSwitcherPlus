@@ -1,8 +1,8 @@
 # Renders gallery.html with headless Edge, once per listing, into that listing's own folder next to this one: the
 # full version into ..\full\, and the demo version (gallery.html?demo) into ..\demo\. Each slide id maps to section
-# #s<id>: #thumbnail is the listing card, written as thumbnail.png; #1..#6 are the gallery, written as
+# #s<id>: #thumbnail is the listing card, written as thumbnail.png; #1..#8 are the gallery, written as
 # gallery-<id>.png (all 1920x960, Elgato Marketplace thumbnail/gallery size); #icon is the 288x288 Marketplace app
-# icon, written as icon.png. #3 and #5 are also written as videos, gallery-<id>.mp4, by animate.ps1. Candidates for
+# icon, written as icon.png. #3, #5 and #7 are also written as videos, gallery-<id>.mp4, by animate.ps1. Candidates for
 # a new listing card, #thumb-<x>, are written as thumbnail-<x>.png while gallery.html has any, to choose between.
 $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 $html = (Resolve-Path "$PSScriptRoot\gallery.html").Path
@@ -55,7 +55,7 @@ foreach ($edition in @("full", "demo")) {
     foreach ($id in $thumbnails) {
         Render "$uri$query#$id" "1920,960" (Join-Path $dir (($id -replace '^thumb-', 'thumbnail-') + ".png"))
     }
-    foreach ($n in @("1", "2", "3", "4", "5", "6")) {
+    foreach ($n in @("1", "2", "3", "4", "5", "6", "7", "8")) {
         Render "$uri$query#$n" "1920,960" (Join-Path $dir ("gallery-{0}.png" -f $n))
     }
     Render "$uri$query#icon" "288,288" (Join-Path $dir "icon.png")
