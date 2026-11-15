@@ -6,7 +6,10 @@ import { IS_DEMO, switchesLeft } from "./edition";
 import { findIconFile } from "./icon-registry";
 import { recolorPngToDataUri } from "./png-recolor";
 import type { ButtonSettings } from "./types";
-import type { ActionKind } from "./state-sync";
+
+// What a device shows with no icon of its own (see iconFor()), and a key's Off color until one's picked.
+const FALLBACK_ICON = "headphones";
+const DEFAULT_OFF_COLOR = "#606060";
 
 /**
  * The demo's switches-left counter: the key's icon with a red badge in its bottom-right corner, drawn as an
@@ -22,7 +25,29 @@ function withDemoCounter(pngDataUri: string, settings: ButtonSettings): string {
 	return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
-function applyStateImage(action: KeyAction<ButtonSettings>, settings: ButtonSettings, iconId: string, colorHex: string | undefined, state: 0 | 1): void {
+// What each visible key was last drawn with, so redrawing it as often as the devices are polled only sends an image
+// when it changes.
+const drawn = new Map<string, string>();
+
+/** Forgets what a key was drawn with, so it's drawn afresh when it next appears. */
+export function forgetDrawn(actionId: string): void {
+	drawn.delete(actionId);
+}
+
+/**
+ * Draws a key as one of its devices - its `index`th - lit in its color while it's `active`, or dimmed in the key's
+ * Off color (grey until one's picked). The device's icon and the color the key doesn't override are the ones picked
+ * for that device (see device-icons.ts), or the key's own until one is; an empty color keeps the icon's own. Sent
+ * for every state, since the key doesn't use them. Mirrors DrawKey() in AudioSwitcherStreamDeckPlugin.cpp.
+ */
+export function drawKey(action: KeyAction<ButtonSettings>, settings: ButtonSettings, index: number, active: boolean): void {
+	const entry = settings.devices?.[index];
+	const choice = iconFor(settings, entry?.device, { icon: entry?.icon, color: entry?.color });
+	const iconId = choice.icon || FALLBACK_ICON;
+	const color = active ? choice.color : settings.iconDarkColor || DEFAULT_OFF_COLOR;
+	const key = JSON.stringify([iconId, color, IS_DEMO && switchesLeft(settings)]);
+	if (drawn.get(action.id) === key) return;
+
 	const file = findIconFile(iconId);
 	if (!file) return;
 
@@ -34,29 +59,7 @@ function applyStateImage(action: KeyAction<ButtonSettings>, settings: ButtonSett
 		return;
 	}
 
-	const png = recolorPngToDataUri(bytes, colorHex);
-	action.setImage(IS_DEMO ? withDemoCounter(png, settings) : png, { state }).catch((error) => streamDeck.logger.error("Failed to set image", error));
-}
-
-/**
- * Applies both states' icons for an action - ported from ApplyIcon() in
- * AudioSwitcherStreamDeckPlugin.cpp. "Set" recolors one icon bright/dark for active/inactive (dark
- * defaults to grey #606060 when unset); "Toggle" uses two different icons, one per device, each with
- * its own optional color (no forced default - an empty color keeps the icon's own original color).
- * For each device, the icon and the color it doesn't override are the ones picked for that device (see
- * device-icons.ts), or the key's own until one is - with a Set key still dimmed by its own Off color.
- */
-export function applyIcons(action: KeyAction<ButtonSettings>, kind: ActionKind, settings: ButtonSettings): void {
-	if (kind === "set") {
-		const { icon, color } = iconFor(settings, settings.primary, { icon: settings.icon, color: settings.iconBrightColor });
-		const iconId = icon || "headphones";
-		applyStateImage(action, settings, iconId, color, 0);
-		applyStateImage(action, settings, iconId, settings.iconDarkColor || "#606060", 1);
-		return;
-	}
-
-	const primary = iconFor(settings, settings.primary, { icon: settings.primaryIcon, color: settings.primaryIconColor });
-	const secondary = iconFor(settings, settings.secondary, { icon: settings.secondaryIcon, color: settings.secondaryIconColor });
-	applyStateImage(action, settings, primary.icon || "headphones", primary.color, 0);
-	applyStateImage(action, settings, secondary.icon || "speaker", secondary.color, 1);
+	drawn.set(action.id, key);
+	const png = recolorPngToDataUri(bytes, color);
+	action.setImage(IS_DEMO ? withDemoCounter(png, settings) : png).catch((error) => streamDeck.logger.error("Failed to set image", error));
 }

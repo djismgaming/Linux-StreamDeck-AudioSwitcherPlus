@@ -8,6 +8,7 @@
 
 #include <StreamDeckSDK/ESDLogger.h>
 
+#include "SettingsMigration.h"
 #include "audio_json.h"
 
 #include <regex>
@@ -47,11 +48,9 @@ void to_json(nlohmann::json& j, const ButtonRole& role) {
   }
 }
 
-namespace {
-// A device is saved with its full info, or - by older versions - as a bare ID.
 void ReadDevice(
   const nlohmann::json& j,
-  const char* key,
+  const std::string& key,
   AudioDeviceInfo& device) {
   if (!j.contains(key)) {
     return;
@@ -63,11 +62,40 @@ void ReadDevice(
     device = value;
   }
 }
+
+std::string ReadString(const nlohmann::json& j, const std::string& key) {
+  if (!j.contains(key) || !j.at(key).is_string()) {
+    return {};
+  }
+  return j.at(key);
+}
+
+bool ReadOverride(const nlohmann::json& j, const std::string& key) {
+  return j.contains(key) && j.at(key).is_boolean() && j.at(key).get<bool>();
+}
+
+namespace {
+DeviceEntry ReadDeviceEntry(const nlohmann::json& j) {
+  DeviceEntry entry;
+  if (!j.is_object()) {
+    return entry;
+  }
+  ReadDevice(j, "device", entry.device);
+  ReadDevice(j, "input", entry.input);
+  entry.label = ReadString(j, "label");
+  entry.inputLabel = ReadString(j, "inputLabel");
+  entry.icon = ReadString(j, "icon");
+  entry.color = ReadString(j, "color");
+  return entry;
+}
 }// namespace
 
-void from_json(const nlohmann::json& j, ButtonSettings& bs) {
-  if (!j.contains("direction")) {
-    return;
+ButtonSettings ReadButtonSettings(
+  const nlohmann::json& j,
+  const bool savedBySet) {
+  ButtonSettings bs;
+  if (!j.is_object() || !j.contains("direction")) {
+    return bs;
   }
 
   if (j.at("direction") == "both") {
@@ -81,84 +109,63 @@ void from_json(const nlohmann::json& j, ButtonSettings& bs) {
     bs.role = j.at("role");
   }
 
-  ReadDevice(j, "primary", bs.primaryDevice);
-  ReadDevice(j, "secondary", bs.secondaryDevice);
-  ReadDevice(j, "primaryInput", bs.primaryInputDevice);
-  ReadDevice(j, "secondaryInput", bs.secondaryInputDevice);
-
   if (j.contains("matchStrategy")) {
     bs.matchStrategy = j.at("matchStrategy");
   }
 
-  if (j.contains("icon")) {
-    bs.icon = j.at("icon");
+  bs.iconDarkColor = ReadString(j, "iconDarkColor");
+
+  if (j.contains("devices") && j.at("devices").is_array()) {
+    for (const auto& entry: j.at("devices")) {
+      bs.devices.push_back(ReadDeviceEntry(entry));
+    }
+    bs.overrideDeviceIcons = ReadOverride(j, "overrideDeviceIcons");
+    bs.overrideDeviceColors = ReadOverride(j, "overrideDeviceColors");
+    return bs;
   }
 
-  if (j.contains("primaryIcon")) {
-    bs.primaryIcon = j.at("primaryIcon");
+  // Saved by the Set or Toggle action - or a new key, with nothing to
+  // convert.
+  if (IsLegacyButtonSettings(j)) {
+    MigrateButtonSettings(j, savedBySet, bs);
   }
-
-  if (j.contains("secondaryIcon")) {
-    bs.secondaryIcon = j.at("secondaryIcon");
-  }
-
-  if (j.contains("iconBrightColor")) {
-    bs.iconBrightColor = j.at("iconBrightColor");
-  }
-
-  if (j.contains("iconDarkColor")) {
-    bs.iconDarkColor = j.at("iconDarkColor");
-  }
-
-  if (j.contains("primaryIconColor")) {
-    bs.primaryIconColor = j.at("primaryIconColor");
-  }
-
-  if (j.contains("secondaryIconColor")) {
-    bs.secondaryIconColor = j.at("secondaryIconColor");
-  }
-
-  // Settings saved before there were device icons don't say whether to
-  // override them, so a key that was given an icon or a color of its own
-  // keeps it. Mirrors overridesDeviceIcons() and overridesDeviceColors() in
-  // the Node plugin's device-icons.ts.
-  if (
-    j.contains("overrideDeviceIcons")
-    && j.at("overrideDeviceIcons").is_boolean()) {
-    bs.overrideDeviceIcons = j.at("overrideDeviceIcons");
-  } else {
-    bs.overrideDeviceIcons = !bs.icon.empty() || !bs.primaryIcon.empty()
-      || !bs.secondaryIcon.empty();
-  }
-  if (
-    j.contains("overrideDeviceColors")
-    && j.at("overrideDeviceColors").is_boolean()) {
-    bs.overrideDeviceColors = j.at("overrideDeviceColors");
-  } else {
-    bs.overrideDeviceColors = !bs.iconBrightColor.empty()
-      || !bs.primaryIconColor.empty() || !bs.secondaryIconColor.empty();
-  }
+  return bs;
 }
 
 void to_json(nlohmann::json& j, const ButtonSettings& bs) {
+  auto devices = nlohmann::json::array();
+  for (const auto& entry: bs.devices) {
+    // Only what's set, as the property inspector saves it.
+    auto saved = nlohmann::json::object();
+    if (!entry.device.id.empty()) {
+      saved["device"] = entry.device;
+    }
+    if (!entry.label.empty()) {
+      saved["label"] = entry.label;
+    }
+    if (!entry.input.id.empty()) {
+      saved["input"] = entry.input;
+    }
+    if (!entry.inputLabel.empty()) {
+      saved["inputLabel"] = entry.inputLabel;
+    }
+    if (!entry.icon.empty()) {
+      saved["icon"] = entry.icon;
+    }
+    if (!entry.color.empty()) {
+      saved["color"] = entry.color;
+    }
+    devices.push_back(std::move(saved));
+  }
   j = {
     {"direction",
      bs.bothDirections ? nlohmann::json("both") : nlohmann::json(bs.direction)},
     {"role", bs.role},
-    {"primary", bs.primaryDevice},
-    {"secondary", bs.secondaryDevice},
-    {"primaryInput", bs.primaryInputDevice},
-    {"secondaryInput", bs.secondaryInputDevice},
+    {"devices", std::move(devices)},
     {"matchStrategy", bs.matchStrategy},
     {"overrideDeviceIcons", bs.overrideDeviceIcons},
     {"overrideDeviceColors", bs.overrideDeviceColors},
-    {"icon", bs.icon},
-    {"primaryIcon", bs.primaryIcon},
-    {"secondaryIcon", bs.secondaryIcon},
-    {"iconBrightColor", bs.iconBrightColor},
     {"iconDarkColor", bs.iconDarkColor},
-    {"primaryIconColor", bs.primaryIconColor},
-    {"secondaryIconColor", bs.secondaryIconColor},
   };
 }
 
@@ -226,18 +233,6 @@ std::string GetVolatileID(
 }
 }// namespace
 
-std::string ButtonSettings::VolatilePrimaryID() const {
-  return GetVolatileID(primaryDevice, matchStrategy);
-}
-
-std::string ButtonSettings::VolatileSecondaryID() const {
-  return GetVolatileID(secondaryDevice, matchStrategy);
-}
-
-std::string ButtonSettings::VolatilePrimaryInputID() const {
-  return GetVolatileID(primaryInputDevice, matchStrategy);
-}
-
-std::string ButtonSettings::VolatileSecondaryInputID() const {
-  return GetVolatileID(secondaryInputDevice, matchStrategy);
+std::string ButtonSettings::VolatileID(const AudioDeviceInfo& device) const {
+  return GetVolatileID(device, matchStrategy);
 }

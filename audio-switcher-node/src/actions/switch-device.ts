@@ -7,51 +7,58 @@ import streamDeck, {
 	WillAppearEvent,
 	WillDisappearEvent
 } from "@elgato/streamdeck";
-import { applyIcons } from "../apply-icon";
+import { forgetDrawn } from "../apply-icon";
 import { audioDeviceService } from "../audio-device-service";
 import { onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
-import { IS_DEMO, PLUGIN_UUID } from "../edition";
+import { migrateSettings } from "../settings-migration";
+import { PLUGIN_UUID } from "../edition";
 import { handlePropertyInspectorMessage } from "../pi-bridge";
 import { backfillDeviceInfo, forgetState, performKeyPress, updateState } from "../state-sync";
 import type { ButtonSettings } from "../types";
 
 /**
- * Toggles between two configured audio devices - ported from the
- * "com.morganscruggs.audioswitcherplus.toggle" action in AudioSwitcherStreamDeckPlugin.cpp.
+ * "Switch Audio Device": switches to one of a list of audio devices, the next after the active one on each press -
+ * so with one it sets it, and with two it toggles between them. Ported from the device keys in
+ * AudioSwitcherStreamDeckPlugin.cpp. It was once two actions, "Set Audio Device" and "Toggle Audio Device", whose keys
+ * still run it under their own UUIDs (see SetDeviceAction) - their settings are converted as they're read (see
+ * migrateSettings()).
  */
-@action({ UUID: `${PLUGIN_UUID}.toggle` })
-export class ToggleDeviceAction extends SingletonAction<ButtonSettings> {
+class DeviceKeyAction extends SingletonAction<ButtonSettings> {
 	private unsubscribe = new Map<string, () => void>();
 	// Latest settings per visible action - the poll listener reads from here so it picks up changes made
 	// in the property inspector, rather than the settings captured when the action first appeared.
 	private settings = new Map<string, ButtonSettings>();
 
-	constructor() {
+	constructor(private readonly savedBySet: boolean) {
 		super();
 		// Redraws each key showing its devices' icons or colors when one's picked in the property inspector.
 		onDeviceIconsChanged(() => {
 			for (const action of this.actions) {
 				const settings = this.settings.get(action.id);
-				if (action.isKey() && settings && usesDeviceIcons(settings)) applyIcons(action, "toggle", settings);
+				if (action.isKey() && settings && usesDeviceIcons(settings)) updateState(action, settings, audioDeviceService.getSnapshot());
 			}
 		});
+	}
+
+	private read(settings: ButtonSettings): ButtonSettings {
+		migrateSettings(settings, this.savedBySet);
+		return settings;
 	}
 
 	override async onWillAppear(ev: WillAppearEvent<ButtonSettings>): Promise<void> {
 		if (!ev.action.isKey()) return;
 		const action = ev.action;
-		const settings = ev.payload.settings;
+		const settings = this.read(ev.payload.settings);
 		this.settings.set(action.id, settings);
 
 		audioDeviceService.acquire();
 		this.unsubscribe.set(
 			action.id,
-			audioDeviceService.subscribe((snapshot) => updateState(action, "toggle", this.settings.get(action.id) ?? settings, snapshot, true))
+			audioDeviceService.subscribe((snapshot) => updateState(action, this.settings.get(action.id) ?? settings, snapshot))
 		);
 
-		applyIcons(action, "toggle", settings);
-		updateState(action, "toggle", settings, audioDeviceService.getSnapshot());
-		await backfillDeviceInfo(action, "toggle", settings, audioDeviceService.getSnapshot());
+		updateState(action, settings, audioDeviceService.getSnapshot());
+		await backfillDeviceInfo(action, settings, audioDeviceService.getSnapshot());
 	}
 
 	override onWillDisappear(ev: WillDisappearEvent<ButtonSettings>): void {
@@ -62,28 +69,41 @@ export class ToggleDeviceAction extends SingletonAction<ButtonSettings> {
 		this.unsubscribe.delete(ev.action.id);
 		this.settings.delete(ev.action.id);
 		forgetState(ev.action.id);
+		forgetDrawn(ev.action.id);
 	}
 
 	override onDidReceiveSettings(ev: DidReceiveSettingsEvent<ButtonSettings>): void {
 		if (!ev.action.isKey()) return;
-		const settings = ev.payload.settings;
+		const settings = this.read(ev.payload.settings);
 		this.settings.set(ev.action.id, settings);
-		applyIcons(ev.action, "toggle", settings);
-		updateState(ev.action, "toggle", settings, audioDeviceService.getSnapshot());
+		updateState(ev.action, settings, audioDeviceService.getSnapshot());
 	}
 
 	override async onKeyUp(ev: KeyUpEvent<ButtonSettings>): Promise<void> {
-		const settings = ev.payload.settings;
-		await performKeyPress(ev.action, "toggle", settings, ev.payload.state);
-		// The demo counts each key's switches in its settings (see useSwitch); redraw its counter.
-		if (IS_DEMO) {
-			this.settings.set(ev.action.id, settings);
-			applyIcons(ev.action, "toggle", settings);
-		}
+		const settings = this.read(ev.payload.settings);
+		// The demo counts each key's switches in its settings (see useSwitch), which the poll listener reads from here.
+		this.settings.set(ev.action.id, settings);
+		await performKeyPress(ev.action, settings);
 	}
 
 	override async onSendToPlugin(ev: SendToPluginEvent<any, ButtonSettings>): Promise<void> {
 		const payload = ev.payload as { event?: string } | undefined;
 		await handlePropertyInspectorMessage(payload?.event).catch((error) => streamDeck.logger.error("Failed to handle PI message", error));
+	}
+}
+
+/** The action as it's listed - under the UUID that was "Toggle Audio Device"'s, so its keys carry on. */
+@action({ UUID: `${PLUGIN_UUID}.toggle` })
+export class SwitchDeviceAction extends DeviceKeyAction {
+	constructor() {
+		super(false);
+	}
+}
+
+/** "Set Audio Device"'s keys, which run on as "Switch Audio Device" - it's no longer listed (see the manifest). */
+@action({ UUID: `${PLUGIN_UUID}.set` })
+export class SetDeviceAction extends DeviceKeyAction {
+	constructor() {
+		super(true);
 	}
 }

@@ -57,6 +57,7 @@ LICENSE file.
 #include <shellapi.h>
 #include <wrl/implements.h>
 
+#include "SettingsMigration.h"
 #include "audio_json.h"
 
 using namespace FredEmmott::Audio;
@@ -115,37 +116,37 @@ void SetDefaultForRole(
     direction, AudioDeviceRoleFromButtonRole(role), deviceID);
 }
 
-// Devices that direction "both" switches together, each with its direction.
+// One of a key's entries' devices, each with its direction.
 using DeviceList = std::vector<std::pair<AudioDeviceDirection, std::string>>;
 
-// The configured ones of an output and an input, in that order.
-DeviceList OutputAndInput(std::string outputID, std::string inputID) {
+// The configured devices of one of a key's entries, as Windows has them now:
+// its device - with direction "both", its output, then its input.
+DeviceList EntryDevices(
+  const ButtonSettings& settings,
+  const DeviceEntry& entry) {
   DeviceList devices;
-  if (!outputID.empty()) {
-    devices.emplace_back(AudioDeviceDirection::OUTPUT, std::move(outputID));
-  }
-  if (!inputID.empty()) {
-    devices.emplace_back(AudioDeviceDirection::INPUT, std::move(inputID));
+  const auto add
+    = [&](const AudioDeviceDirection direction, const AudioDeviceInfo& device) {
+        auto id = settings.VolatileID(device);
+        if (!id.empty()) {
+          devices.emplace_back(direction, std::move(id));
+        }
+      };
+  add(
+    settings.bothDirections ? AudioDeviceDirection::OUTPUT : settings.direction,
+    entry.device);
+  if (settings.bothDirections) {
+    add(AudioDeviceDirection::INPUT, entry.input);
   }
   return devices;
 }
 
-// The "Set" action's "both": its output and its input.
-DeviceList BothDevices(const ButtonSettings& settings) {
-  return OutputAndInput(
-    settings.VolatilePrimaryID(), settings.VolatileSecondaryID());
-}
-
-// The "Toggle" action's "both": one of its two pairs - its primary or its
-// secondary output, with the input that goes with it.
-DeviceList TogglePairDevices(
-  const ButtonSettings& settings,
-  const bool primary) {
-  return primary
-    ? OutputAndInput(
-        settings.VolatilePrimaryID(), settings.VolatilePrimaryInputID())
-    : OutputAndInput(
-        settings.VolatileSecondaryID(), settings.VolatileSecondaryInputID());
+std::vector<DeviceList> EntriesDevices(const ButtonSettings& settings) {
+  std::vector<DeviceList> entries;
+  for (const auto& entry: settings.devices) {
+    entries.push_back(EntryDevices(settings, entry));
+  }
+  return entries;
 }
 
 // Whether every one of `devices` is active; a device left unset doesn't count
@@ -157,10 +158,45 @@ bool AllActive(const DeviceList& devices, const ButtonRole role) {
        });
 }
 
+bool AnyConnected(const DeviceList& devices) {
+  return std::ranges::any_of(devices, [](const auto& device) {
+    return GetAudioDeviceState(device.second) == AudioDeviceState::CONNECTED;
+  });
+}
+
+// Which of a key's entries is active - the first whose devices all are; -1 if
+// none is.
+int ActiveEntry(const std::vector<DeviceList>& entries, const ButtonRole role) {
+  const auto it = std::ranges::find_if(
+    entries, [role](const auto& devices) { return AllActive(devices, role); });
+  return it == entries.end() ? -1 : static_cast<int>(it - entries.begin());
+}
+
+// The entry a press switches to: the next after `current` (or the first, with
+// none active), going round, that has something connected - `current` itself
+// if nothing else has; -1 if nothing at all has. Mirrors nextIndex() in the
+// Node plugin's device-list.ts.
+int NextEntry(const std::vector<DeviceList>& entries, const int current) {
+  const auto count = static_cast<int>(entries.size());
+  for (int step = 1; step <= count; ++step) {
+    const auto index = (current + step) % count;
+    if (AnyConnected(entries.at(index))) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+// "Switch Audio Device" was once two actions, "Set Audio Device" and "Toggle
+// Audio Device", whose keys run on under their own UUIDs - Toggle's is now
+// Switch's own. They kept their devices differently, so a Set key's settings
+// are converted as such (see ReadButtonSettings()).
 constexpr std::string_view SET_ACTION_ID{
   "com.morganscruggs.audioswitcherplus.set"};
-constexpr std::string_view TOGGLE_ACTION_ID{
-  "com.morganscruggs.audioswitcherplus.toggle"};
+// What a device shows with no icon of its own, and a key's Off color until
+// one's picked.
+constexpr std::string_view FALLBACK_ICON {"headphones"};
+constexpr std::string_view DEFAULT_OFF_COLOR {"#606060"};
 // Keys that only open Windows' sound settings: the classic Sound control panel
 // (mmsys.cpl), and Sound in the Settings app.
 constexpr std::string_view SOUND_CONTROL_PANEL_ACTION_ID{
@@ -596,12 +632,25 @@ constexpr auto SELECT_TIMEOUT = std::chrono::seconds(10);
 constexpr std::string_view SELECT_LAYOUT {"layouts/select-device.json"};
 constexpr std::string_view VOLUME_LAYOUT {"layouts/volume.json"};
 
-// The devices a dial can switch to: its direction's connected ones, by name.
-std::vector<AudioDeviceInfo> SelectableDevices(
-  const AudioDeviceDirection direction) {
+// Whether two devices are the same one: by the key its icon is kept under, so
+// a renumbered device still is - or, for one saved without its names, by ID.
+// Mirrors isSameDevice() in the Node plugin's device-match.ts and sameDevice()
+// in the property inspector.
+bool IsSameDevice(const AudioDeviceInfo& a, const AudioDeviceInfo& b) {
+  const auto key = DeviceIconKey(a);
+  return key.empty() ? a.id == b.id : key == DeviceIconKey(b);
+}
+
+// The devices a dial can switch to: its direction's connected ones, but those
+// it ignores, by name.
+std::vector<AudioDeviceInfo> SelectableDevices(const DialSettings& settings) {
   std::vector<AudioDeviceInfo> devices;
-  for (const auto& [id, device]: GetAudioDeviceList(direction)) {
-    if (device.state == AudioDeviceState::CONNECTED) {
+  for (const auto& [id, device]: GetAudioDeviceList(settings.direction)) {
+    const auto ignored
+      = std::ranges::any_of(settings.ignoredDevices, [&](const auto& other) {
+          return IsSameDevice(other, device);
+        });
+    if (device.state == AudioDeviceState::CONNECTED && !ignored) {
       devices.push_back(device);
     }
   }
@@ -650,7 +699,7 @@ AudioSwitcherStreamDeckPlugin::~AudioSwitcherStreamDeckPlugin() {
 void AudioSwitcherStreamDeckPlugin::OnDefaultDeviceChanged(
   AudioDeviceDirection direction,
   AudioDeviceRole role,
-  const std::string& device) {
+  const std::string& /* activeAudioDeviceID */) {
   // On a thread of its own: this notification's thread mustn't release the
   // last reference to the devices that opens.
   std::thread([this, direction, role] {
@@ -672,7 +721,7 @@ void AudioSwitcherStreamDeckPlugin::OnDefaultDeviceChanged(
         && button.settings.role != buttonRole) {
       continue;
     }
-    UpdateState(context, device);
+    DrawKey(context);
   }
 }
 
@@ -699,95 +748,43 @@ void AudioSwitcherStreamDeckPlugin::KeyUpForAction(
   }
   auto& button = mButtons[inContext];
   button.rawSettings = inPayload.at("settings");
-  button.settings = button.rawSettings;
+  button.settings
+    = ReadButtonSettings(button.rawSettings, inAction == SET_ACTION_ID);
   const auto& settings = button.settings;
   FillButtonDeviceInfo(inContext);
 
-  const auto state = EPLJSONUtils::GetIntByName(inPayload, "state");
-
-  if (settings.bothDirections) {
-    // Sets an output and an input device together: the "Set" action's own,
-    // or the "Toggle" action's pair it isn't showing (picked as for a single
-    // device, below). One that's unplugged is skipped with an alert rather
-    // than holding back the other.
-    const auto isSet = inAction == SET_ACTION_ID;
-    const auto devices = isSet ? BothDevices(settings)
-                               : TogglePairDevices(settings, state != 0);
-    if (devices.empty()) {
-      ESDDebug("Doing nothing, no device ID");
-      if (!isSet) {
-        UpdateState(inContext);
-      }
-      return;
-    }
-    bool missing = false;
-    bool changed = false;
-    for (const auto& [direction, deviceID]: devices) {
-      if (GetAudioDeviceState(deviceID) != AudioDeviceState::CONNECTED) {
-        missing = true;
-        continue;
-      }
-      if (IsActiveForRole(direction, settings.role, deviceID)) {
-        continue;
-      }
-      ESDDebug("Setting device to {}", deviceID);
-      SetDefaultForRole(direction, settings.role, deviceID);
-      changed = true;
-    }
-    if (!isSet) {
-      // Stream Deck flipped the key on press; a press that changed nothing
-      // puts it back to what's active (a change does that itself, through
-      // OnDefaultDeviceChanged).
-      if (!changed) {
-        UpdateState(inContext);
-      }
-      if (missing) {
-        mConnectionManager->ShowAlertForContext(inContext);
-      }
-      return;
-    }
-    if (missing) {
-      mConnectionManager->SetState(1, inContext);
+  // Switches to the key's next device after the active one, skipping any with
+  // nothing connected - with one device, sets it. With "both", one of its two
+  // that's unplugged is skipped with an alert rather than holding back the
+  // other. Mirrors switchDevice() in the Node plugin's state-sync.ts.
+  const auto entries = EntriesDevices(settings);
+  const auto active = ActiveEntry(entries, settings.role);
+  const auto target = NextEntry(entries, active);
+  if (target < 0 || target == active) {
+    // Nothing to switch to - unless the key's one device is already active,
+    // which is just what was asked for.
+    ESDDebug("Nothing to switch to");
+    if (target < 0 || entries.size() > 1) {
       mConnectionManager->ShowAlertForContext(inContext);
-    } else if (!changed) {
-      // We already have the correct devices, undo the state change
-      mConnectionManager->SetState(state, inContext);
-      ESDDebug("Already set, nothing to do");
     }
     return;
   }
 
-  // this looks inverted - but if state is 0, we want to move to state 1, so
-  // we want the secondary devices. if state is 1, we want state 0, so we want
-  // the primary device
-  const auto deviceID = (state != 0 || inAction == SET_ACTION_ID)
-    ? settings.VolatilePrimaryID()
-    : settings.VolatileSecondaryID();
-  if (deviceID.empty()) {
-    ESDDebug("Doing nothing, no device ID");
-    return;
-  }
-
-  const auto deviceState = GetAudioDeviceState(deviceID);
-  if (deviceState != AudioDeviceState::CONNECTED) {
-    if (inAction == SET_ACTION_ID) {
-      mConnectionManager->SetState(1, inContext);
+  bool missing = false;
+  for (const auto& [direction, deviceID]: entries.at(target)) {
+    if (GetAudioDeviceState(deviceID) != AudioDeviceState::CONNECTED) {
+      missing = true;
+      continue;
     }
+    if (IsActiveForRole(direction, settings.role, deviceID)) {
+      continue;
+    }
+    ESDDebug("Setting device to {}", deviceID);
+    SetDefaultForRole(direction, settings.role, deviceID);
+  }
+  if (missing) {
     mConnectionManager->ShowAlertForContext(inContext);
-    return;
   }
-
-  if (
-    inAction == SET_ACTION_ID
-    && IsActiveForRole(settings.direction, settings.role, deviceID)) {
-    // We already have the correct device, undo the state change
-    mConnectionManager->SetState(state, inContext);
-    ESDDebug("Already set, nothing to do");
-    return;
-  }
-
-  ESDDebug("Setting device to {}", deviceID);
-  SetDefaultForRole(settings.direction, settings.role, deviceID);
 }
 
 void AudioSwitcherStreamDeckPlugin::WillAppearForAction(
@@ -815,11 +812,11 @@ void AudioSwitcherStreamDeckPlugin::WillAppearForAction(
     return;
   }
   button.rawSettings = inPayload.at("settings");
-  button.settings = button.rawSettings;
+  button.settings
+    = ReadButtonSettings(button.rawSettings, inAction == SET_ACTION_ID);
 
-  UpdateState(inContext);
   FillButtonDeviceInfo(inContext);
-  ApplyIcon(inContext);
+  DrawKey(inContext);
 }
 
 void AudioSwitcherStreamDeckPlugin::FillButtonDeviceInfo(
@@ -828,17 +825,17 @@ void AudioSwitcherStreamDeckPlugin::FillButtonDeviceInfo(
   auto& settings = button.settings;
 
   // Every one is filled in (no short-circuiting), then saved once.
-  const auto filledPrimary = FillAudioDeviceInfo(settings.primaryDevice);
-  const auto filledSecondary = FillAudioDeviceInfo(settings.secondaryDevice);
-  const auto filledPrimaryInput
-    = FillAudioDeviceInfo(settings.primaryInputDevice);
-  const auto filledSecondaryInput
-    = FillAudioDeviceInfo(settings.secondaryInputDevice);
-  if (filledPrimary || filledSecondary || filledPrimaryInput
-      || filledSecondaryInput) {
-    // Merge over the original payload so keys ButtonSettings doesn't model survive the write-back.
+  bool filled = false;
+  for (auto& entry: settings.devices) {
+    filled |= FillAudioDeviceInfo(entry.device);
+    filled |= FillAudioDeviceInfo(entry.input);
+  }
+  if (filled) {
+    // Merge over the original payload so keys ButtonSettings doesn't model survive the write-back - all but what
+    // a Set or Toggle key saved, which its devices now hold.
     auto merged = button.rawSettings.is_object() ? button.rawSettings : json::object();
     merged.update(json(settings));
+    EraseLegacyButtonSettings(merged);
     button.rawSettings = merged;
     ESDDebug("Backfilling settings to {}", merged.dump());
     mConnectionManager->SetSettings(merged, context);
@@ -862,21 +859,6 @@ std::string IconAsBase64(
                : ReadFileAsBase64(*file);
 }
 
-void ApplyStateImage(
-  ESDConnectionManager* connectionManager,
-  const std::string& iconsDirectory,
-  const std::string& iconID,
-  const std::string& hexColor,
-  const std::string& context,
-  int state) {
-  const auto base64Image = IconAsBase64(iconsDirectory, iconID, hexColor);
-  if (base64Image.empty()) {
-    return;
-  }
-  connectionManager->SetImage(
-    base64Image, context, kESDSDKTarget_HardwareAndSoftware, state);
-}
-
 // The dial's icon as a data URI, recolored if a color's chosen: a speaker for
 // an output and a mic for an input, unless another is picked. Empty if there's
 // no such icon.
@@ -893,81 +875,51 @@ std::string DialIcon(
 }
 }// namespace
 
-void AudioSwitcherStreamDeckPlugin::ApplyIcon(const std::string& context) {
+void AudioSwitcherStreamDeckPlugin::DrawKey(const std::string& context) {
+  std::scoped_lock lock(mButtonsMutex);
   const auto it = mButtons.find(context);
   if (it == mButtons.end()) {
     return;
   }
-  const auto& button = it->second;
+  auto& button = it->second;
   const auto& settings = button.settings;
-  // For each device, the icon and the color the key doesn't override are the
-  // ones picked for that device (see DeviceIcons.h) - until they are, the
-  // device's default icon and the key's own color - with a "Set" key still
-  // dimmed by its own Off color.
-  const auto choose = [&](const AudioDeviceInfo& device, IconChoice own) {
-    return ChooseIcon(
-      DeviceIconFor(DeviceIconKey(device)),
-      DefaultDeviceIcon(device),
-      settings.overrideDeviceIcons,
-      settings.overrideDeviceColors,
-      std::move(own));
-  };
 
-  if (button.action == SET_ACTION_ID) {
-    const auto choice = choose(
-      settings.primaryDevice, {settings.icon, settings.iconBrightColor});
-    // No explicit choice yet defaults to the headphones icon (works for
-    // both input and output buttons) rather than the plugin's built-in
-    // generic images.
-    const auto& iconID
-      = choice.icon.empty() ? std::string {"headphones"} : choice.icon;
-    ApplyStateImage(
-      mConnectionManager, mIconsDirectory, iconID, choice.color, context, 0);
-    // Reuses the same artwork for the inactive state rather than a
-    // separate dark image file, recolored neutral grey by default so it
-    // still reads as "dimmed" without needing per-color dark art.
-    const auto& darkColor = settings.iconDarkColor.empty()
-      ? std::string {"#606060"}
-      : settings.iconDarkColor;
-    ApplyStateImage(
-      mConnectionManager,
-      mIconsDirectory,
-      iconID,
-      darkColor,
-      context,
-      1);
+  // The key shows its active device, lit in its color - or, with none
+  // active, its first, dimmed in the key's Off color. Mirrors drawKey() in
+  // the Node plugin's apply-icon.ts.
+  const auto active = ActiveEntry(EntriesDevices(settings), settings.role);
+  const auto index = static_cast<size_t>(active < 0 ? 0 : active);
+  const DeviceEntry none {};
+  const auto& entry
+    = index < settings.devices.size() ? settings.devices.at(index) : none;
+  // The device's icon and the color the key doesn't override are the ones
+  // picked for that device (see DeviceIcons.h) - until they are, the device's
+  // default icon and the key's own color.
+  const auto choice = ChooseIcon(
+    DeviceIconFor(DeviceIconKey(entry.device)),
+    DefaultDeviceIcon(entry.device),
+    settings.overrideDeviceIcons,
+    settings.overrideDeviceColors,
+    {entry.icon, entry.color});
+  const auto iconID
+    = choice.icon.empty() ? std::string {FALLBACK_ICON} : choice.icon;
+  const auto color = active >= 0 ? choice.color
+    : settings.iconDarkColor.empty() ? std::string {DEFAULT_OFF_COLOR}
+                                     : settings.iconDarkColor;
+
+  // Each device change notifies more than once, so only a change is sent.
+  auto drawn = iconID + "|" + color;
+  if (drawn == button.drawn) {
     return;
   }
-
-  if (button.action == TOGGLE_ACTION_ID) {
-    // The two states represent two different devices, not one device's
-    // active/inactive state, so each gets its own icon choice - defaulting
-    // to the plugin's original headphones/speaker pairing.
-    const auto primary = choose(
-      settings.primaryDevice,
-      {settings.primaryIcon, settings.primaryIconColor});
-    const auto secondary = choose(
-      settings.secondaryDevice,
-      {settings.secondaryIcon, settings.secondaryIconColor});
-    const auto& primaryIconID
-      = primary.icon.empty() ? std::string {"headphones"} : primary.icon;
-    const auto& secondaryIconID
-      = secondary.icon.empty() ? std::string {"speaker"} : secondary.icon;
-    ApplyStateImage(
-      mConnectionManager,
-      mIconsDirectory,
-      primaryIconID,
-      primary.color,
-      context,
-      0);
-    ApplyStateImage(
-      mConnectionManager,
-      mIconsDirectory,
-      secondaryIconID,
-      secondary.color,
-      context,
-      1);
+  const auto image = IconAsBase64(mIconsDirectory, iconID, color);
+  if (image.empty()) {
+    return;
   }
+  button.drawn = std::move(drawn);
+  // For every state, since the key doesn't use them.
+  mConnectionManager->SetImage(
+    image, context, kESDSDKTarget_HardwareAndSoftware);
 }
 
 std::optional<DeviceIcon> AudioSwitcherStreamDeckPlugin::DeviceIconFor(
@@ -1093,80 +1045,6 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
   }
 }
 
-void AudioSwitcherStreamDeckPlugin::UpdateState(
-  const std::string& context,
-  const std::string& optionalDefaultDevice) {
-  std::scoped_lock lock(mButtonsMutex);
-  const auto it = mButtons.find(context);
-  if (it == mButtons.end()) {
-    return;
-  }
-  const auto& action = it->second.action;
-  const auto& settings = it->second.settings;
-
-  if (settings.bothDirections && action == SET_ACTION_ID) {
-    // On only while its output and its input are both active; one left
-    // unset doesn't count against it.
-    const auto on = AllActive(BothDevices(settings), settings.role);
-    mConnectionManager->SetState(on ? 0 : 1, context);
-    return;
-  }
-
-  if (settings.bothDirections) {
-    // The "Toggle" action shows whichever of its pairs is active - every
-    // device the pair has set is - and, as for a single device, alerts when
-    // neither is.
-    if (AllActive(TogglePairDevices(settings, true), settings.role)) {
-      mConnectionManager->SetState(0, context);
-      return;
-    }
-    if (AllActive(TogglePairDevices(settings, false), settings.role)) {
-      mConnectionManager->SetState(1, context);
-      return;
-    }
-    mConnectionManager->ShowAlertForContext(context);
-    return;
-  }
-
-  const auto primaryID = settings.VolatilePrimaryID();
-  const auto secondaryID = settings.VolatileSecondaryID();
-
-  std::string activeDevice;
-  if (!optionalDefaultDevice.empty()) {
-    activeDevice = optionalDefaultDevice;
-  } else if (settings.role == ButtonRole::ALL) {
-    activeDevice = GetDefaultAudioDeviceID(
-      settings.direction,
-      AudioDeviceRole::DEFAULT);
-    if (activeDevice.empty() || activeDevice == secondaryID || activeDevice == primaryID) {
-      activeDevice = GetDefaultAudioDeviceID(
-        settings.direction,
-        AudioDeviceRole::COMMUNICATION);
-    }
-  } else {
-    activeDevice = GetDefaultAudioDeviceID(
-      settings.direction,
-      AudioDeviceRoleFromButtonRole(settings.role));
-  }
-
-  if (action == SET_ACTION_ID) {
-    mConnectionManager->SetState(activeDevice == primaryID ? 0 : 1, context);
-    return;
-  }
-
-  if (activeDevice == primaryID) {
-    mConnectionManager->SetState(0, context);
-    return;
-  }
-
-  if (activeDevice == secondaryID) {
-    mConnectionManager->SetState(1, context);
-    return;
-  }
-
-  mConnectionManager->ShowAlertForContext(context);
-}
-
 void AudioSwitcherStreamDeckPlugin::DeviceDidConnect(
   const std::string& inDeviceID,
   const json& inDeviceInfo) {
@@ -1200,7 +1078,7 @@ void AudioSwitcherStreamDeckPlugin::DidReceiveGlobalSettings(
       if (
         !button.settings.overrideDeviceIcons
         || !button.settings.overrideDeviceColors) {
-        ApplyIcon(context);
+        DrawKey(context);
       }
     }
   }
@@ -1443,7 +1321,7 @@ void AudioSwitcherStreamDeckPlugin::StartSelecting(const std::string& context) {
       return;
     }
     auto& dial = it->second;
-    const auto devices = SelectableDevices(dial.settings.direction);
+    const auto devices = SelectableDevices(dial.settings);
     if (devices.empty()) {
       mConnectionManager->ShowAlertForContext(context);
       return;
@@ -1467,7 +1345,7 @@ void AudioSwitcherStreamDeckPlugin::StartSelecting(const std::string& context) {
 }
 
 void AudioSwitcherStreamDeckPlugin::MoveSelection(Dial& dial, const int ticks) {
-  const auto devices = SelectableDevices(dial.settings.direction);
+  const auto devices = SelectableDevices(dial.settings);
   if (devices.empty()) {
     StopSelecting(dial);
     return;

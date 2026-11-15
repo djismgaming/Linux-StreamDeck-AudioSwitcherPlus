@@ -13,7 +13,7 @@ import streamDeck, {
 import fs from "node:fs";
 import { audioDeviceService } from "../audio-device-service";
 import { iconFor, onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
-import { fuzzifyInterface } from "../device-match";
+import { fuzzifyInterface, isSameDevice } from "../device-match";
 import { IS_DEMO, PLUGIN_UUID, switchesLeft, useSwitch } from "../edition";
 import { findIconFile } from "../icon-registry";
 import { handlePropertyInspectorMessage } from "../pi-bridge";
@@ -30,9 +30,10 @@ const MUTED_COLOR = "#ff3b30";
 const VALUE_COLOR = "#ffffff";
 // How long picking a device lasts without a turn or a tap before the dial goes back to the volume, switching nothing.
 const SELECT_TIMEOUT_MS = 10_000;
-// The touchscreen while picking a device, and the one for the volume, as in the manifest (both in shared/layouts/).
+// The touchscreen while picking a device, and the one for the volume, as in the manifest (all in shared/layouts/). The
+// demo's volume screen has its own, with room at the top left for how many switches the dial has left.
 const SELECT_LAYOUT = "layouts/select-device.json";
-const VOLUME_LAYOUT = "layouts/volume.json";
+const VOLUME_LAYOUT = IS_DEMO ? "layouts/volume-demo.json" : "layouts/volume.json";
 
 // While a device is being picked on the touchscreen: the one shown, the devices' icons as they're shown, and the timer
 // that gives up on it.
@@ -67,10 +68,11 @@ function switchedRoles(settings: DialSettings): AudioDeviceRole[] {
 	return settings.role === "default" || settings.role === "communication" ? [settings.role] : ["default", "communication"];
 }
 
-/** The devices the dial can switch to: its direction's connected ones, by name. */
+/** The devices the dial can switch to: its direction's connected ones, but those it ignores, by name. */
 function selectableDevices(settings: DialSettings, snapshot: AudioSnapshot | undefined): AudioDeviceInfo[] {
+	const ignored = Array.isArray(settings.ignoredDevices) ? settings.ignoredDevices : [];
 	return Object.values(snapshot?.[dialDirection(settings)].devices ?? {})
-		.filter((device) => device.state === "connected")
+		.filter((device) => device.state === "connected" && !ignored.some((other) => isSameDevice(other, device)))
 		.sort((a, b) => fuzzifyInterface(a.displayName).localeCompare(fuzzifyInterface(b.displayName)));
 }
 
@@ -112,7 +114,8 @@ function selectionName(device: AudioDeviceInfo, devices: AudioDeviceInfo[], sett
  * Turns the volume of the device Windows has as the default (or communications) device up and down, and mutes it -
  * the counterpart of the "com.morganscruggs.audioswitcherplus.volume" dial in AudioSwitcherStreamDeckPlugin.cpp. Its
  * touchscreen shows the device's name, its volume and a bar, laid out as Stream Deck's built-in "$B1" layout but with a
- * larger icon (shared/layouts/volume.json), which a red line crosses while the device is muted. Tapping the
+ * larger icon (shared/layouts/volume.json - in the demo, volume-demo.json, which also shows how many switches the dial
+ * has left), which a red line crosses while the device is muted. Tapping the
  * touchscreen picks another device instead: turning goes through the devices, and tapping again (or pressing the dial)
  * switches to the one shown.
  */
@@ -362,15 +365,17 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 				icon: dial.icon ? { value: dial.icon, opacity } : { opacity },
 				muted: { enabled: muted },
 				value: { value: !state ? "" : muted ? "Muted" : `${percent}%`, color: muted ? MUTED_COLOR : VALUE_COLOR },
-				indicator: { value: percent, opacity }
+				indicator: { value: percent, opacity },
+				// The demo's switches left, in red at the top left, as while picking a device.
+				...(IS_DEMO && { count: `${switchesLeft(dial.settings)}` })
 			})
 			.catch((error) => streamDeck.logger.error("Failed to set feedback", error));
 	}
 
 	/**
 	 * While picking a device, in its own layout (shared/layouts/select-device.json): its name across the top and its
-	 * icon, large, in the middle, between the icons of the devices a turn either way would show - and, in the demo, how
-	 * many switches the dial has left.
+	 * icon in the middle, as large as on the volume screen, between the icons of the devices a turn either way would
+	 * show - and, in the demo, how many switches the dial has left, in red at the top left.
 	 */
 	private renderSelection(dial: Dial, selecting: Selection): void {
 		const devices = selectableDevices(dial.settings, audioDeviceService.getSnapshot());
@@ -387,7 +392,7 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 				icon: pixmap(device),
 				previous: pixmap(neighbour(-1)),
 				next: pixmap(neighbour(1)),
-				count: IS_DEMO ? `${switchesLeft(dial.settings)} left` : ""
+				count: IS_DEMO ? `${switchesLeft(dial.settings)}` : ""
 			})
 			.catch((error) => streamDeck.logger.error("Failed to set feedback", error));
 	}

@@ -9,6 +9,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <string>
+#include <vector>
+
 #include "ButtonSettings.h"
 
 using namespace FredEmmott::Audio;
@@ -35,11 +38,14 @@ struct DialSettings {
   // picked for its device (see DeviceIcons.h).
   bool overrideDeviceIcons = false;
   bool overrideDeviceColors = false;
-  // As for a "Set" key's icon; empty for a speaker on an output and a mic on
-  // an input.
+  // As for a key's devices' icons; empty for a speaker on an output and a mic
+  // on an input.
   std::string icon;
   // "#RRGGBB", or empty to use the icon file's original color.
   std::string iconColor;
+  // Devices left out when picking one on the dial's touchscreen (matched as
+  // IsSameDevice() in AudioSwitcherStreamDeckPlugin.cpp does).
+  std::vector<AudioDeviceInfo> ignoredDevices;
 };
 
 void from_json(const nlohmann::json&, DialSettings&);

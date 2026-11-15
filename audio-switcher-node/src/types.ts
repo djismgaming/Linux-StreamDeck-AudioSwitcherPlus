@@ -29,42 +29,38 @@ export type DeviceMatchStrategy = "ID" | "Fuzzy";
 
 export type ButtonRole = "default" | "communication" | "all";
 
-/**
- * "both" switches an output and an input device together. Set's sets an output (`primary`) and an input
- * (`secondary`); Toggle's flips between two pairs, each of its outputs (`primary`, `secondary`) with an input
- * (`primaryInput`, `secondaryInput`).
- */
+/** "both" switches an output and an input device together: each of a key's devices is an output with an input. */
 export type ButtonDirection = AudioDeviceDirection | "both";
 
-/** Mirrors ButtonSettings.h/.cpp - the persisted settings shape shared by both actions. */
+/** One of the devices a "Switch Audio Device" key switches to. Mirrors DeviceEntry in ButtonSettings.h. */
+export type DeviceEntry = {
+	// The device - in "both", the output.
+	device?: AudioDeviceInfo;
+	// How the property inspector listed it, to keep listing it while Windows doesn't.
+	label?: string;
+	// "both" only: the input that switches along with it.
+	input?: AudioDeviceInfo;
+	inputLabel?: string;
+	// The key's own icon and color for it - see overridesDeviceIcons() and overridesDeviceColors().
+	icon?: string;
+	color?: string;
+};
+
+/** Mirrors ButtonSettings.h/.cpp - a "Switch Audio Device" key's persisted settings. */
 export type ButtonSettings = {
 	direction: ButtonDirection;
 	role: ButtonRole;
-	primary?: AudioDeviceInfo;
-	primaryLabel?: string;
-	secondary?: AudioDeviceInfo;
-	secondaryLabel?: string;
-	// "Toggle" action set to "both" only: the input that switches along with each output.
-	primaryInput?: AudioDeviceInfo;
-	primaryInputLabel?: string;
-	secondaryInput?: AudioDeviceInfo;
-	secondaryInputLabel?: string;
+	// Each press switches to the next of these, going round - so one is set, and two are toggled between.
+	devices?: DeviceEntry[];
 	matchStrategy: DeviceMatchStrategy;
 	hideUnavailable?: boolean;
 	hideDeviceType?: boolean;
-	// Whether the key shows its own icons and colors (below) rather than its devices' - see overridesDeviceIcons() and
-	// overridesDeviceColors(). A Set key's Off color (iconDarkColor) is its own either way.
+	// Whether the key shows its own icons and colors (in `devices`) rather than its devices' - see
+	// overridesDeviceIcons() and overridesDeviceColors(). Its Off color is its own either way.
 	overrideDeviceIcons?: boolean;
 	overrideDeviceColors?: boolean;
-	// "Set" action only.
-	icon?: string;
-	iconBrightColor?: string;
+	// The color its icon is dimmed to while none of its devices is active.
 	iconDarkColor?: string;
-	// "Toggle" action only.
-	primaryIcon?: string;
-	secondaryIcon?: string;
-	primaryIconColor?: string;
-	secondaryIconColor?: string;
 	// Demo only: how many times this key has switched devices - see useSwitch() in edition.ts.
 	demoSwitchesUsed?: number;
 };
@@ -87,6 +83,11 @@ export type DialSettings = {
 	overrideDeviceColors?: boolean;
 	icon?: string;
 	iconColor?: string;
+	// Devices left out when picking one on the dial's touchscreen (matched as isSameDevice() does).
+	ignoredDevices?: AudioDeviceInfo[];
+	// Property inspector only: whether its "Ignore" and "Icon for" lists leave out disabled and unplugged devices
+	// (unset: they do), as hideUnavailable does a key's device lists.
+	hideUnavailable?: boolean;
 	// Demo only: how many times this dial has switched devices - see useSwitch() in edition.ts.
 	demoSwitchesUsed?: number;
 };

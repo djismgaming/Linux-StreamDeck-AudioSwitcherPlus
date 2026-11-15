@@ -13,7 +13,11 @@ Shared between both are in [`shared/`](shared/): the button icons, the property 
 
 ## The demo is Node-only
 
-**The demo edition exists only for the Node version** - it's the one published on the Elgato Marketplace, since the exe can't be signed. Don't add a demo build to the exe, and don't treat demo work as needing exe parity: demo limits, demo-only property-inspector UI and the demo's Marketplace listing apply to the Node version alone (see "Demo version" in the README). The demo's limits live in `audio-switcher-node/src/edition.ts` and in the shared property inspector, which recognizes the demo by its `-node-demo` UUID - keep those two in step. The exe never runs the PI's demo code, so it needs no change for it. Everything else still follows the both-versions rule above.
+**The demo edition exists only for the Node version** - it's the one published on the Elgato Marketplace, since the exe can't be signed. Don't add a demo build to the exe, and don't treat demo work as needing exe parity: demo limits, demo-only property-inspector UI and the demo's Marketplace listing apply to the Node version alone (see "Demo version" in the README). The demo's limits live in `audio-switcher-node/src/edition.ts` and in the shared property inspector, which recognizes the demo by its `-node-demo` UUID - keep those two in step. The demo's dial also has a volume layout of its own, `shared/layouts/volume-demo.json`, with room for its switches-left count; a file in `shared/` whose name ends in `-demo` is copied into the demo build only, not into the full Node plugin or the exe. The exe never runs the PI's demo code, so it needs no change for it. Everything else still follows the both-versions rule above.
+
+## Settings defaults
+
+[`DEFAULTS.md`](DEFAULTS.md) lists every setting of every action, plus the global ones: its options, its default, and what it's saved as. **Keep it up to date in the same change** whenever a setting is added, removed or renamed, or an option or a default changes, whether in the property inspector, either plugin or the settings migration. The defaults are set in the three places it names (the property inspector, the Node plugin and the exe), and they must agree. If you find them disagreeing, or `DEFAULTS.md` out of step with the code, fix it or say so. When reporting back, say whether `DEFAULTS.md` was updated.
 
 ## Building
 

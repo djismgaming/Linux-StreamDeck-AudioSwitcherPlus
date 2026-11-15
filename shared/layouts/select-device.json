@@ -3,35 +3,36 @@
 	"id": "select-device",
 	"items": [
 		{
+			"key": "count",
+			"type": "text",
+			"rect": [6, 10, 28, 24],
+			"alignment": "left",
+			"color": "#ff3b30",
+			"font": { "size": 16, "weight": 600 }
+		},
+		{
 			"key": "title",
 			"type": "text",
-			"rect": [16, 10, 168, 24],
-			"alignment": "center"
+			"rect": [36, 10, 128, 24],
+			"alignment": "center",
+			"font": { "size": 16, "weight": 600 }
 		},
 		{
 			"key": "previous",
 			"type": "pixmap",
-			"rect": [24, 52, 28, 28],
+			"rect": [24, 53, 28, 28],
 			"opacity": 0.5
 		},
 		{
 			"key": "icon",
 			"type": "pixmap",
-			"rect": [72, 38, 56, 56]
+			"rect": [68, 35, 64, 64]
 		},
 		{
 			"key": "next",
 			"type": "pixmap",
-			"rect": [148, 52, 28, 28],
+			"rect": [148, 53, 28, 28],
 			"opacity": 0.5
-		},
-		{
-			"key": "count",
-			"type": "text",
-			"rect": [136, 82, 56, 16],
-			"alignment": "right",
-			"color": "#ff3b30",
-			"font": { "size": 12, "weight": 600 }
 		}
 	]
 }

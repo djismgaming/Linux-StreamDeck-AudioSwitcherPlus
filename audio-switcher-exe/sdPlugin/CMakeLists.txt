@@ -21,4 +21,6 @@ install(
   ../../shared/layouts
   DESTINATION
   ${CMAKE_INSTALL_PREFIX}
+  # The Node demo's alone (such as layouts/volume-demo.json); there's no exe demo.
+  PATTERN "*-demo.*" EXCLUDE
 )

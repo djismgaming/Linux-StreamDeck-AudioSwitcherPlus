@@ -5,6 +5,129 @@ Remaining improvements, roughly in priority order. Tick items off ([x]) or delet
 (Per AGENTS.md, code changes apply to both the exe and node versions unless noted.)
 
 
+Next release (1.2.0, not finished yet) - testing
+------------------------------------------------
+
+Everything that's changed since the 1.1.0 release, to check on a real Stream Deck before releasing. Try each
+item on the Node plugin, the Node demo and the exe unless it says otherwise (the demo only differs in its
+limits). Do the upgrade test first: it needs keys set up under 1.1.0.
+
+Upgrading from 1.1.0
+[ ] Install 1.1.0 and set up Set and Toggle keys: Output, Input and Both, some with icons and colors of their
+    own, and a Set key with an Off color. Install the new build over it: every key keeps working, with the
+    same devices, icons and colors.
+[ ] Old Set keys open as "Switch Audio Device" with one device; old Toggle keys with two (in Both, each with
+    its input).
+[ ] No key comes up blank or as an unknown action (that would mean the hidden Set action isn't picking it up).
+[ ] The actions list shows "Switch Audio Device" once, and no "Set Audio Device".
+[ ] Old Set keys inside multi-actions still work.
+
+Switch Audio Device
+[ ] A new key starts with one device, already picked.
+[ ] "+ Add device" adds one, starting on a device the key doesn't have yet. Move up, move down and remove
+    work, and presses follow the new order.
+[ ] One device: a press switches to it. Pressing again while it's active does nothing (no alert).
+[ ] Two devices: each press flips to the other.
+[ ] Three or more: each press goes to the next one down, wrapping from the last back to the first.
+[ ] A device with nothing plugged in is skipped. A press with nowhere else to go shows an alert.
+[ ] Both: each device switches its output and input together. With one of them unplugged, the other still
+    switches, with an alert.
+[ ] The key shows the active device's icon, in its color.
+[ ] With none of its devices active (pick another one in Windows), the key shows its first device dimmed in
+    the Off color (grey until one's picked).
+[ ] Roles: Default and Communications switch just that role. All switches both, and the key only counts a
+    device as active once it's both.
+[ ] The key follows switches made elsewhere: in Windows, by another key, or on the dial.
+[ ] It works inside a multi-action (new - Toggle couldn't be used in one).
+[ ] Pressing no longer flashes the other state's image before the key redraws.
+[ ] Demo: each switch counts, but pressing a single device that's already active doesn't. The red badge
+    counts down, and at 0 the key alerts instead of switching.
+
+Volume dial (Stream Deck +)
+[ ] Turning changes the volume by the step (1-10%, 5% by default) and unmutes.
+[ ] Pressing mutes and unmutes. Muted: "Muted" in red, a red line across the icon, icon and bar dimmed.
+[ ] The icon is the larger size, and doesn't overlap the title, the value or the bar.
+[ ] Volume and mute changes made elsewhere (keyboard volume keys, Windows' flyout) show on the dial.
+[ ] It follows the default device - or with the Communications role, the communications one - when a key
+    or Windows switches it. With Input, it follows the default mic.
+[ ] Title: the device name by default, or the device type, without the "2- " of a renumbered device. A long
+    name is cut short.
+[ ] Tapping the screen shows the picking layout: name across the top, big icon, the neighbours' icons either
+    side. Turning goes through the connected devices; a tap or a press switches to the one shown; 10 seconds
+    without a turn or tap goes back to the volume, switching nothing.
+[ ] A device picked on the dial becomes the device for its role (All: both default and communications).
+[ ] Ignore list: picking a device under "Ignore" adds it to the list below, and ✕ takes it off. Ignored
+    devices are skipped while picking on the dial's screen; if the device the dial follows is ignored,
+    picking starts on the first one left; with every device ignored, tapping the screen alerts. Ignored
+    devices are left out of the "Icon for" list, which updates as soon as one is added or taken off.
+[ ] An ignored device stays ignored after Windows renumbers it ("2- ..."), and an output dial's list keeps
+    ignored inputs (and the other way round) for switching its direction back.
+[ ] The dial's "Hide disabled and unplugged devices" (ticked by default): unticked, unplugged devices show
+    in the Ignore and Icon for lists, marked "(unplugged)"; ticked, they don't. Devices already ignored stay
+    listed as ignored either way.
+[ ] Demo: switches from the dial count, the number left shows in red at the top left - on the volume screen
+    and while picking - and goes down after a switch from the dial. At 0 tapping the screen alerts. The full
+    version's volume screen has no count, and its title still starts at the left edge.
+[ ] Picking screen: the icon is the same size as on the volume screen, and the name the same font as the
+    volume screen's title.
+[ ] Exe: pressing and tapping work (they rely on the patched SDK - patch-streamdecksdk.cmake).
+
+Device icons and colors
+[ ] Picking an icon or color under a device changes it on every key and dial showing that device.
+[ ] The dial's "Icon for" list starts on the device it follows, and picking there changes that device.
+[ ] The override checkboxes give a key or the dial icons, or colors, of its own, each separately.
+    Unticking hands the key's own icons on to its devices that don't have one yet.
+[ ] Keys from 1.1.0 that had their own icon or color start with the box ticked, and look the same.
+[ ] Default icons: headphones for "Headphones"/"Headset", earbuds for "EarBuds"/"Earphones", otherwise the
+    speaker; the mic for inputs.
+[ ] Resetting a device's color gives the icon's own color.
+[ ] A device Windows renumbers ("2- ...") keeps its icon.
+
+Still working from 1.1.0 (quick pass)
+[ ] The Sound Control Panel and Sound Settings keys open their windows and show Windows' Sound icon.
+[ ] The buttons in the key's settings that open both windows.
+[ ] Fuzzy matching finds a re-plugged device again; Exact doesn't.
+[ ] "Hide disabled and unplugged devices" and "Hide device type" change the device lists.
+
+
+Next release - before publishing
+--------------------------------
+
+[ ] Bump shared/VERSION (1.1.0 -> 1.2.0) and rebuild, so the packages carry the new number.
+[ ] Add a 1.2.0 section to the CHANGELOG.md in marketplace/full, demo and exe: Switch Audio Device (and that
+    Set and Toggle keys carry on as it), the volume dial and its muted look, device icons and colors, and
+    default icons - and for the demo, that the dial counts toward the limit.
+[ ] Update both description.txt files: they name Set and Toggle, and don't mention the dial or device icons.
+    Mind the 1,500-character limit (about 40 spare now).
+[ ] Update the gallery (marketplace/media-generator/gallery.html): its slides still show Set and Toggle keys
+    and panels. Re-run render.ps1, then upload the new and changed slides in Maker Console.
+[ ] Reword the latest commit's message (its first line is just "```") before pushing.
+[ ] Decide whether the "WIP fix for fuzzy logic" stash goes in this release.
+[ ] Push, then push a 1.2.0 tag - CI drafts the GitHub release. Attach the exe package to it.
+
+
+Features
+--------
+
+[ ] User custom icons - let people use their own image as an icon, from a "Custom..." tile next to the
+    built-in icons in the picker. The property inspector would resize the chosen image (e.g. to 144x144)
+    and save it as a PNG data URI, so it keeps working if the original file moves. Things to decide first:
+    - Where it's kept. Icons now belong to devices by default (in the global settings, under
+      "deviceIcons"), so a custom one would usually be picked for a device and shown on every key and dial
+      showing it; with "Override this button device icons" ticked, it's the key's own, kept with that
+      device in the key's "devices" list. Keep the images small, since the global settings hold them all.
+    - How it's colored. Built-in icons are white silhouettes recolored at runtime; recoloring a full-color
+      image turns it into a flat silhouette. Probably: a custom image keeps its own colors, and the color
+      picker is hidden or ignored for it.
+    - How it shows "inactive". The key's grey Off color would turn a photo into a grey square, so dimming it
+      (lower opacity, or desaturated) may suit better. The dial already dims its icon while muted.
+    - Both plugins draw keys from icon IDs (iconFor() in device-icons.ts, ChooseIcon() in DeviceIcons.cpp),
+      so a custom image needs its own path there, and on the dial and its picking screen.
+    Note Stream Deck's own "Set from File" on the key already works today (a user-chosen image takes
+    priority over the plugin's setImage), but it's per key, ignores which device is active, and can't be
+    recolored or dimmed - so this is about icons that follow the device. (Both versions.)
+
+
 Decisions to make
 -----------------
 
@@ -22,12 +145,3 @@ Optional
     Signing is relatively cheap; sign_target.cmake already supports passing signtool arguments via
     SIGNTOOL_KEY_ARGS, and CI would need a signing step with the credentials as repo secrets.
     Mainly worth it if the exe version is going to be shared with other people. (Exe only.)
-
-[ ] Custom icon from a file in the plugin's own icon picker - a "Custom..." tile next to the built-in
-    icons. The property inspector could resize the chosen image (e.g. to 144x144) and save it in the
-    key's settings as a PNG data URI, so it keeps working if the original file moves. Decide first how
-    a custom image shows "inactive": recoloring turns a full-color image into a flat silhouette, and
-    Set's default grey Off color would turn a photo into a grey square, so dimming it may suit better.
-    Note Stream Deck's own "Set from File" on the key already works today (a user-chosen image takes
-    priority over the plugin's setImage), so this is mainly about recoloring and discoverability.
-    (Both versions.)

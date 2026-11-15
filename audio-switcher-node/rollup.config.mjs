@@ -66,9 +66,11 @@ export default function config(commandLineArgs) {
 						manifest.UUID = demoPluginUUID;
 						manifest.Name = "Audio Switcher Plus Demo";
 						manifest.Category = manifest.Name;
-						manifest.Description = "Try out Audio Switcher Plus: toggle or set the active audio devices, with 10 switches per key. Based on Fred Emmott's Audio Switcher (github.com/fredemmott).";
+						manifest.Description = "Try out Audio Switcher Plus: switch the active audio devices, with 10 switches per key. Based on Fred Emmott's Audio Switcher (github.com/fredemmott).";
 						for (const action of manifest.Actions) {
 							action.UUID = action.UUID.replace(fullPluginUUID, demoPluginUUID);
+							// The demo's volume dial has a layout of its own, which shows how many switches it has left.
+							if (action.Encoder?.layout === "layouts/volume.json") action.Encoder.layout = "layouts/volume-demo.json";
 						}
 						fs.mkdirSync(sdPlugin, { recursive: true });
 						fs.writeFileSync(path.join(sdPlugin, "manifest.json"), JSON.stringify(manifest, null, "\t").replace(/\n/g, eol) + eol);
@@ -95,6 +97,8 @@ export default function config(commandLineArgs) {
 						const dest = path.join(sdPlugin, folder);
 						fs.mkdirSync(dest, { recursive: true });
 						for (const file of fs.readdirSync(src)) {
+							// A "-demo" file (such as layouts/volume-demo.json) is the demo's alone.
+							if (!isDemo && /-demo\.[^.]+$/.test(file)) continue;
 							this.addWatchFile(path.join(src, file));
 							fs.copyFileSync(path.join(src, file), path.join(dest, file));
 						}

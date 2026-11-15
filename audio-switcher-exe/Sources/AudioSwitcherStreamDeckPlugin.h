@@ -99,11 +99,13 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
     ButtonSettings settings;
     // The settings exactly as Stream Deck sent them - ButtonSettings only models the keys the plugin
     // itself uses, so writing it back alone would drop property-inspector-only keys
-    // (hideUnavailable, primaryLabel, ...).
+    // (hideUnavailable, hideDeviceType, ...).
     json rawSettings;
+    // The icon and color it was last drawn with - see DrawKey().
+    std::string drawn;
   };
 
-  // Recursive since OnDefaultDeviceChanged/WillAppearForAction call UpdateState while holding it.
+  // Recursive since OnDefaultDeviceChanged/WillAppearForAction call DrawKey while holding it.
   std::recursive_mutex mButtonsMutex;
   std::map<std::string, Button> mButtons;
   DefaultChangeCallbackHandle mCallbackHandle;
@@ -169,9 +171,8 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
     AudioDeviceDirection direction,
     AudioDeviceRole role,
     const std::string& activeAudioDeviceID);
-  void UpdateState(const std::string& context, const std::string& device = "");
   void FillButtonDeviceInfo(const std::string& context);
-  void ApplyIcon(const std::string& context);
+  void DrawKey(const std::string& context);
   std::optional<DeviceIcon> DeviceIconFor(const std::string& key);
   std::string SoundKeyImageFor(bool withGear);
   void ApplySoundKeyIcon(const std::string& action, const std::string& context);

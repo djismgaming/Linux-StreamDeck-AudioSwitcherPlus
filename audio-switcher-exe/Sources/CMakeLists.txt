@@ -8,6 +8,7 @@ set(
   DeviceIcons.cpp
   DialSettings.cpp
   main.cpp
+  SettingsMigration.cpp
   stb_impl.cpp
 )
 

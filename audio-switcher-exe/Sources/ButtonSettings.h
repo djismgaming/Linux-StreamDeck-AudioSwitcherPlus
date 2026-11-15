@@ -9,6 +9,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <string>
+#include <vector>
+
 using namespace FredEmmott::Audio;
 
 enum class DeviceMatchStrategy {
@@ -22,53 +25,69 @@ enum class ButtonRole {
   ALL,
 };
 
+// One of the devices a "Switch Audio Device" key switches to. Mirrors
+// DeviceEntry in the Node plugin's types.ts.
+struct DeviceEntry {
+  // The device - with direction "both", the output.
+  AudioDeviceInfo device;
+  // Direction "both" only: the input that switches along with it.
+  AudioDeviceInfo input;
+  // How the property inspector listed them, to keep listing them while
+  // Windows doesn't.
+  std::string label;
+  std::string inputLabel;
+  // The key's own icon - the lowercase ID of an icon in AudioDevicesIcons/,
+  // or empty for none - and its color, "#RRGGBB" or empty to keep the icon
+  // file's own. See overrideDeviceIcons.
+  std::string icon;
+  std::string color;
+};
+
 struct ButtonSettings {
   AudioDeviceDirection direction = AudioDeviceDirection::INPUT;
   // Direction "both" (which `direction` can't hold) switches an output and an
-  // input device together. The "Set" action sets an output (primaryDevice)
-  // and an input (secondaryDevice); the "Toggle" action flips between two
-  // pairs, each of its outputs (primaryDevice, secondaryDevice) with an input
-  // (primaryInputDevice, secondaryInputDevice).
+  // input device together: each of the key's devices is an output with an
+  // input.
   bool bothDirections = false;
   ButtonRole role = ButtonRole::ALL;
-  AudioDeviceInfo primaryDevice;
-  AudioDeviceInfo secondaryDevice;
-  AudioDeviceInfo primaryInputDevice;
-  AudioDeviceInfo secondaryInputDevice;
+  // Each press switches to the next of these, going round - so one is set,
+  // and two are toggled between.
+  std::vector<DeviceEntry> devices;
   DeviceMatchStrategy matchStrategy = DeviceMatchStrategy::Fuzzy;
-  // Whether the key shows its own icons and colors (below) rather than the
-  // ones picked for its devices (see DeviceIcons.h). A "Set" key's Off color
-  // (iconDarkColor) is its own either way.
+  // Whether the key shows its own icons and colors (in `devices`) rather than
+  // the ones picked for its devices (see DeviceIcons.h). Its Off color is its
+  // own either way.
   bool overrideDeviceIcons = false;
   bool overrideDeviceColors = false;
-  // Lowercase ID of a bright/dark icon pair in AudioDevicesIcons/, or
-  // empty to use the plugin's built-in default icon. Used by the "Set"
-  // action.
-  std::string icon;
-  // Used by the "Toggle" action instead of `icon`, since its two states
-  // represent two different devices rather than one device's active/inactive
-  // state.
-  std::string primaryIcon;
-  std::string secondaryIcon;
-
-  // "#RRGGBB", or empty to use the icon file's original color. Recolors the
-  // icon in place rather than requiring separate colored image files.
-  std::string iconBrightColor;
+  // The color its icon is dimmed to while none of its devices is active -
+  // "#RRGGBB", or empty for grey. Recolors the icon in place rather than
+  // requiring separate colored image files.
   std::string iconDarkColor;
-  std::string primaryIconColor;
-  std::string secondaryIconColor;
 
-  // Changes if there's a fuzzy match
-  std::string VolatilePrimaryID() const;
-  std::string VolatileSecondaryID() const;
-  std::string VolatilePrimaryInputID() const;
-  std::string VolatileSecondaryInputID() const;
+  // The ID `device` has now - changes if there's a fuzzy match.
+  std::string VolatileID(const AudioDeviceInfo& device) const;
 };
 
 void from_json(const nlohmann::json&, ButtonRole&);
 void to_json(nlohmann::json&, const ButtonRole&);
-void from_json(const nlohmann::json&, ButtonSettings&);
 void to_json(nlohmann::json&, const ButtonSettings&);
+
+// A key's settings. Keys saved before "Set Audio Device" and "Toggle Audio
+// Device" became the one "Switch Audio Device" have their devices as those
+// actions kept them - one, or two - so `savedBySet` says which it was, to
+// convert them (see SettingsMigration.h).
+ButtonSettings ReadButtonSettings(const nlohmann::json&, bool savedBySet);
+
+// Reading saved settings, shared with SettingsMigration.cpp and
+// DialSettings.cpp: a device, saved with its full info or - by older versions
+// - as a bare ID; a string, empty if it isn't one; and whether a key or dial
+// is ticked to override its devices' icons or colors.
+void ReadDevice(
+  const nlohmann::json&,
+  const std::string& key,
+  AudioDeviceInfo& device);
+std::string ReadString(const nlohmann::json&, const std::string& key);
+bool ReadOverride(const nlohmann::json&, const std::string& key);
 
 // A device's name without the "2- " Windows puts in front of a renumbered one.
 std::string FuzzifyInterface(const std::string& name);

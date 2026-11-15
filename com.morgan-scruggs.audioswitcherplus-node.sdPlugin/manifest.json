@@ -1,15 +1,16 @@
 {
 	"Actions": [
 		{
-			"Name": "Toggle Audio Device",
+			"Name": "Switch Audio Device",
 			"UUID": "com.morgan-scruggs.audioswitcherplus-node.toggle",
 			"Icon": "AudioDevicesIcons/headphones",
-			"Tooltip": "Switch between two audio devices.",
+			"Tooltip": "Switch to an audio device, or step through several with each press.",
 			"PropertyInspectorPath": "propertyinspector/index.html",
 			"Controllers": [
 				"Keypad"
 			],
-			"SupportedInMultiActions": false,
+			"SupportedInMultiActions": true,
+			"DisableAutomaticStates": true,
 			"States": [
 				{
 					"Image": "AudioDevicesIcons/headphones"
@@ -20,15 +21,17 @@
 			]
 		},
 		{
-			"Name": "Set Audio Device",
+			"Name": "Switch Audio Device",
 			"UUID": "com.morgan-scruggs.audioswitcherplus-node.set",
 			"Icon": "AudioDevicesIcons/headphones",
-			"Tooltip": "Set a specific audio device",
+			"Tooltip": "Switch to an audio device, or step through several with each press.",
 			"PropertyInspectorPath": "propertyinspector/index.html",
 			"Controllers": [
 				"Keypad"
 			],
 			"SupportedInMultiActions": true,
+			"DisableAutomaticStates": true,
+			"VisibleInActionsList": false,
 			"States": [
 				{
 					"Image": "AudioDevicesIcons/headphones"
@@ -95,7 +98,7 @@
 	],
 	"Author": "Morgan Scruggs",
 	"CodePath": "bin/plugin.js",
-	"Description": "Toggle or set the active audio devices. Based on Fred Emmott's Audio Switcher (github.com/fredemmott).",
+	"Description": "Switch the active audio devices. Based on Fred Emmott's Audio Switcher (github.com/fredemmott).",
 	"Name": "Audio Switcher Plus",
 	"Icon": "AudioDevicesIcons/headphones",
 	"Category": "Audio Switcher Plus",

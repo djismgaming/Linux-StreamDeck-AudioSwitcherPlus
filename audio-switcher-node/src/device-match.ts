@@ -21,6 +21,16 @@ export function deviceIconKey(device: Pick<AudioDeviceInfo, "direction" | "inter
 }
 
 /**
+ * Whether two devices are the same one: by the key its icon is kept under, so a renumbered device still is - or, for
+ * one saved without its names, by ID. Mirrors IsSameDevice() in AudioSwitcherStreamDeckPlugin.cpp and sameDevice() in
+ * the property inspector.
+ */
+export function isSameDevice(a: AudioDeviceInfo, b: AudioDeviceInfo): boolean {
+	const key = deviceIconKey(a);
+	return key ? key === deviceIconKey(b) : a.id === b.id;
+}
+
+/**
  * The icon a device shows until one's picked for it, the same on every key and dial: a mic for an input, and for an
  * output whatever its names suggest - headphones (or a headset), earbuds or, otherwise, a speaker. Its endpoint name
  * (the device type) is asked before its interface name, which names the hardware. Empty for a device saved without

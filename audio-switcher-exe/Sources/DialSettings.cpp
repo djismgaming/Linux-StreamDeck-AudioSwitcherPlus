@@ -44,20 +44,14 @@ void from_json(const nlohmann::json& j, DialSettings& ds) {
     ds.iconColor = j.at("iconColor");
   }
 
-  // As for a key (see ButtonSettings.cpp): a dial from before device icons
-  // keeps the icon and the color it was given.
-  if (
-    j.contains("overrideDeviceIcons")
-    && j.at("overrideDeviceIcons").is_boolean()) {
-    ds.overrideDeviceIcons = j.at("overrideDeviceIcons");
-  } else {
-    ds.overrideDeviceIcons = !ds.icon.empty();
-  }
-  if (
-    j.contains("overrideDeviceColors")
-    && j.at("overrideDeviceColors").is_boolean()) {
-    ds.overrideDeviceColors = j.at("overrideDeviceColors");
-  } else {
-    ds.overrideDeviceColors = !ds.iconColor.empty();
+  ds.overrideDeviceIcons = ReadOverride(j, "overrideDeviceIcons");
+  ds.overrideDeviceColors = ReadOverride(j, "overrideDeviceColors");
+
+  if (j.contains("ignoredDevices") && j.at("ignoredDevices").is_array()) {
+    for (const auto& device: j.at("ignoredDevices")) {
+      if (device.is_object()) {
+        ds.ignoredDevices.push_back(device);
+      }
+    }
   }
 }

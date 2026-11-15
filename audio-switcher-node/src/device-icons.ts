@@ -11,28 +11,21 @@ type GlobalSettings = {
 let deviceIcons: Record<string, DeviceIcon> = {};
 const listeners = new Set<() => void>();
 
-// Settings saved before there were device icons don't say whether to override them, so a key or dial that was given
-// an icon or a color of its own keeps it.
-const OWN_ICONS = ["icon", "primaryIcon", "secondaryIcon"] as const;
-const OWN_COLORS = ["iconColor", "iconBrightColor", "primaryIconColor", "secondaryIconColor"] as const;
-
-type IconSettings = { overrideDeviceIcons?: boolean; overrideDeviceColors?: boolean } & Partial<
-	Record<(typeof OWN_ICONS)[number] | (typeof OWN_COLORS)[number], string>
->;
+type IconSettings = { overrideDeviceIcons?: boolean; overrideDeviceColors?: boolean };
 
 /**
- * Whether a key or dial shows its own icons rather than its devices'. Mirrors from_json() in ButtonSettings.cpp and
- * DialSettings.cpp, and overridesDeviceIcons() in the property inspector.
+ * Whether a key or dial shows its own icons rather than its devices' - only once it's ticked to. (A key from before
+ * device icons is ticked for whichever it had picked of its own as it's converted - see migrateSettings().) Mirrors
+ * ReadButtonSettings() in ButtonSettings.cpp, from_json() in DialSettings.cpp, and overrides() in the property
+ * inspector.
  */
 export function overridesDeviceIcons(settings: IconSettings): boolean {
-	if (typeof settings.overrideDeviceIcons === "boolean") return settings.overrideDeviceIcons;
-	return OWN_ICONS.some((key) => settings[key]);
+	return settings.overrideDeviceIcons === true;
 }
 
-/** Likewise for its colors (a Set key's Off color is always its own). */
+/** Likewise for its colors (a key's Off color is always its own). */
 export function overridesDeviceColors(settings: IconSettings): boolean {
-	if (typeof settings.overrideDeviceColors === "boolean") return settings.overrideDeviceColors;
-	return OWN_COLORS.some((key) => settings[key]);
+	return settings.overrideDeviceColors === true;
 }
 
 /** Whether a key or dial shows anything picked for its devices - and so is redrawn when that changes. */

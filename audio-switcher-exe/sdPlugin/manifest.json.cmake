@@ -9,18 +9,21 @@
           "Image": "AudioDevicesIcons/speaker"
         }
       ],
-      "SupportedInMultiActions": false,
+      "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true,
       "Icon": "AudioDevicesIcons/headphones",
-      "Name": "Toggle Audio Device",
-      "Tooltip": "Switch between two audio devices.",
+      "Name": "Switch Audio Device",
+      "Tooltip": "Switch to an audio device, or step through several with each press.",
       "UUID": "com.morganscruggs.audioswitcherplus.toggle",
       "PropertyInspectorPath": "propertyinspector/index.html"
     },
     {
       "SupportedInMultiActions": true,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
       "Icon": "AudioDevicesIcons/headphones",
-      "Name": "Set Audio Device",
-      "Tooltip": "Set a specific audio device",
+      "Name": "Switch Audio Device",
+      "Tooltip": "Switch to an audio device, or step through several with each press.",
       "UUID": "com.morganscruggs.audioswitcherplus.set",
       "PropertyInspectorPath": "propertyinspector/index.html",
       "States": [
@@ -83,7 +86,7 @@
   ],
   "Author": "Morgan Scruggs",
   "CodePath": "sdaudioswitchplus.exe",
-  "Description": "Toggle or set the active audio devices (native exe build). Based on Fred Emmott's Audio Switcher (github.com/fredemmott).",
+  "Description": "Switch the active audio devices (native exe build). Based on Fred Emmott's Audio Switcher (github.com/fredemmott).",
   "Name": "Audio Switcher Plus (exe)",
   "Icon": "AudioDevicesIcons/headphones",
   "Category": "Audio Switcher Plus (exe)",

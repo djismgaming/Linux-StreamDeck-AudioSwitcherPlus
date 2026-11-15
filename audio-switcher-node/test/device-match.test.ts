@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultDeviceIcon, deviceIconKey, getVolatileDeviceId } from "../src/device-match.ts";
+import { defaultDeviceIcon, deviceIconKey, getVolatileDeviceId, isSameDevice } from "../src/device-match.ts";
 import type { AudioDeviceInfo, DirectionSnapshot } from "../src/types.ts";
 
 function device(id: string, interfaceName: string, endpointName: string, state: AudioDeviceInfo["state"]): AudioDeviceInfo {
@@ -65,4 +65,14 @@ test("a device's default icon is a mic for an input, and for an output what its 
 	assert.equal(defaultDeviceIcon(named("output", "Arctis GameBuds", "Game")), "earbuds");
 	assert.equal(defaultDeviceIcon(named("output", "NVIDIA High Definition Audio", "LG TV")), "speaker");
 	assert.equal(defaultDeviceIcon(named("output", "", "")), "");
+});
+
+test("a device is the same one once Windows renumbers it, but not another endpoint on its interface", () => {
+	const dac = device("old", "SMSL USB DAC", "EDIFIER S1000MK2", "device_not_present");
+	assert.equal(isSameDevice(dac, device("new", "2- SMSL USB DAC", "EDIFIER S1000MK2", "connected")), true);
+	assert.equal(isSameDevice(dac, device("other", "SMSL USB DAC", "Line Out", "connected")), false);
+	// Saved without its names: by ID alone.
+	const bare = device("id-1", "", "", "connected");
+	assert.equal(isSameDevice(bare, device("id-1", "Realtek Audio", "Speakers", "connected")), true);
+	assert.equal(isSameDevice(bare, device("id-2", "", "", "connected")), false);
 });

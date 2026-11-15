@@ -148,7 +148,8 @@
   .strip .v.muted { color: var(--red); }
   .strip .bar { border-radius: 999px; background: #3a3a3a; overflow: hidden; }
   .strip .bar span { display: block; height: 100%; border-radius: 999px; background: #fff; }
-  .strip .count { color: var(--red); font-size: calc(var(--s) * 12px); font-weight: 600; line-height: calc(var(--s) * 16px); text-align: right; }
+  /* The demo's switches left while picking: the title's font, in red. */
+  .strip .count { color: var(--red); font-size: calc(var(--s) * 15px); font-weight: 600; line-height: calc(var(--s) * 24px); }
   /* A tap on the touchscreen (the animations), ringing the device's icon so it doesn't hide it. */
   .strip .tap { width: calc(var(--s) * 64px); height: calc(var(--s) * 64px); margin: calc(var(--s) * -32px) 0 0 calc(var(--s) * -32px);
     border-radius: 50%; border: calc(var(--s) * 3px) solid var(--accent); background: rgba(124,92,255,.18); }
@@ -531,8 +532,9 @@
       { ms: 260, act: "tap", dial: picking(HEADPHONES, { knob: "turn", turn: 150 }) },
       { ms: 1000, act: "tap", dial: picking(HEADPHONES, { turn: 150 }) },
       { ms: 300, act: "tap", dial: picking(HEADPHONES, { tap: true, turn: 150 }) },
-      { ms: 600, act: "tap", dial: volume(HEADPHONES, 55, { tap: true, turn: 150 }) },
-      { ms: 1800, act: "tap", dial: volume(HEADPHONES, 55, { turn: 150 }) },
+      // The switch used one of the demo's (from the 7 it had).
+      { ms: 600, act: "tap", dial: volume(HEADPHONES, 55, { tap: true, turn: 150, left: 6 }) },
+      { ms: 1800, act: "tap", dial: volume(HEADPHONES, 55, { turn: 150, left: 6 }) },
     ];
     // A cut between the clicks of a turn, a short fade into, through and out of a press or tap, and FADE otherwise.
     const fade = ({ dial }) => dial.knob === "turn" ? TAP : dial.knob === "press" || dial.tap ? PRESS : FADE;
@@ -606,7 +608,7 @@
 
   // A dial and its part of the touchscreen (see .dialunit): {title, icon, color, percent, muted} for the volume, or
   // with `select: {prev, next}` (each [icon, color]) while picking a device - in the demo, with the `left` switches
-  // it has. `knob`: "turn" or "press" rings the dial (pressed in, for "press"), turned `turn` degrees; `tap` shows a
+  // it has (7, if not given), on either screen. `knob`: "turn" or "press" rings the dial (pressed in, for "press"), turned `turn` degrees; `tap` shows a
   // tap on the touchscreen. Each item sits where its layout puts it, in touchscreen pixels.
   const at = (x, y, w, h) => `left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px); width:calc(var(--s) * ${w}px); height:calc(var(--s) * ${h}px);`;
   const pixmap = (id, color, rect, opacity = 1) =>
@@ -618,23 +620,27 @@
     const dial = JSON.parse(unit.dataset.dial);
     let screen;
     if (dial.select) {
-      screen = `<div class="t" style="${at(16, 10, 168, 24)} text-align:center;">${dial.title}</div>`
-        + pixmap(dial.select.prev[0], dial.select.prev[1], at(24, 52, 28, 28), .5)
-        + pixmap(dial.icon, dial.color, at(72, 38, 56, 56))
-        + pixmap(dial.select.next[0], dial.select.next[1], at(148, 52, 28, 28), .5)
-        + (DEMO ? `<div class="count" style="${at(136, 82, 56, 16)}">${dial.left} left</div>` : "");
+      // As shared/layouts/select-device.json lays it out: the icon as large as the volume screen's, the title in its
+      // font, and in the demo, the switches left in red at the top left.
+      screen = (DEMO ? `<div class="count" style="${at(6, 10, 28, 24)}">${dial.left}</div>` : "")
+        + `<div class="t" style="${at(36, 10, 128, 24)} text-align:center;">${dial.title}</div>`
+        + pixmap(dial.select.prev[0], dial.select.prev[1], at(24, 53, 28, 28), .5)
+        + pixmap(dial.icon, dial.color, at(68, 35, 64, 64))
+        + pixmap(dial.select.next[0], dial.select.next[1], at(148, 53, 28, 28), .5);
     } else {
       // Muted, the plugin dims the icon and the bar, crosses the icon out (the layout's "muted" item) and shows
-      // "Muted" in red.
+      // "Muted" in red. The demo's layout (volume-demo.json) moves the title over for the switches left.
       const opacity = dial.muted ? .4 : 1;
-      screen = `<div class="t" style="${at(16, 10, 136, 24)}">${dial.title}</div>`
+      screen = (DEMO
+        ? `<div class="count" style="${at(6, 10, 28, 24)}">${dial.left ?? 7}</div><div class="t" style="${at(36, 10, 148, 24)}">${dial.title}</div>`
+        : `<div class="t" style="${at(16, 10, 136, 24)}">${dial.title}</div>`)
         + pixmap(dial.icon, dial.color, at(12, 35, 64, 64), opacity)
         + (dial.muted ? `<svg style="${at(12, 35, 64, 64)}" viewBox="0 0 64 64">${MUTED_LINE}</svg>` : "")
         + `<div class="v${dial.muted ? " muted" : ""}" style="${at(84, 40, 100, 32)}">${dial.muted ? "Muted" : `${dial.percent}%`}</div>`
         + `<div class="bar" style="${at(84, 78, 100, 10)} opacity:${opacity};"><span style="width:${dial.percent}%"></span></div>`;
     }
     if (dial.tap) {
-      const [x, y] = dial.select ? [100, 66] : [44, 67];
+      const [x, y] = dial.select ? [100, 67] : [44, 67];
       screen += `<div class="tap" style="left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px);"></div>`;
     }
     unit.innerHTML = `<div class="strip">${screen}</div><div class="knob ${dial.knob ?? ""}" style="--turn:${dial.turn ?? 0}deg"></div>`;
