@@ -16,7 +16,7 @@ import { iconFor, onDeviceIconsChanged, usesDeviceIcons } from "../device-icons"
 import { fuzzifyInterface, isSameDevice } from "../device-match";
 import { IS_DEMO, PLUGIN_UUID, switchesLeft, useSwitch } from "../edition";
 import { findIconFile } from "../icon-registry";
-import { handlePropertyInspectorMessage } from "../pi-bridge";
+import { handlePropertyInspectorMessage, type PropertyInspectorMessage } from "../pi-bridge";
 import { recolorPngToDataUri } from "../png-recolor";
 import type { AudioDeviceInfo, AudioDeviceRole, AudioSnapshot, DialSettings, VolumeState } from "../types";
 
@@ -210,8 +210,7 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 	}
 
 	override async onSendToPlugin(ev: SendToPluginEvent<any, DialSettings>): Promise<void> {
-		const payload = ev.payload as { event?: string } | undefined;
-		await handlePropertyInspectorMessage(payload?.event).catch((error) => streamDeck.logger.error("Failed to handle PI message", error));
+		await handlePropertyInspectorMessage(ev.payload as PropertyInspectorMessage | undefined).catch((error) => streamDeck.logger.error("Failed to handle PI message", error));
 	}
 
 	private async toggleMute(action: DialAction<DialSettings>): Promise<void> {

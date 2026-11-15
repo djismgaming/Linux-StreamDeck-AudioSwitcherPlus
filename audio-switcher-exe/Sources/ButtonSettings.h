@@ -91,3 +91,9 @@ bool ReadOverride(const nlohmann::json&, const std::string& key);
 
 // A device's name without the "2- " Windows puts in front of a renumbered one.
 std::string FuzzifyInterface(const std::string& name);
+
+// The device to use now for a saved one: itself, or with Fuzzy matching, the
+// device a renumbered one was re-created as (see ButtonSettings.cpp).
+std::string GetVolatileID(
+  const AudioDeviceInfo& device,
+  DeviceMatchStrategy strategy);

@@ -1012,6 +1012,40 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
     return;
   }
 
+  // Which device each of a key's saved devices (or, from older versions, bare
+  // IDs) is now, as pressing the key would find it - for the property
+  // inspector to show in its lists, not to save. Each is sent by its slot: its
+  // place in the key's list and field, such as "0.device" or "1.input".
+  // Mirrors handlePropertyInspectorMessage() in the Node plugin's pi-bridge.ts.
+  if (event == "resolveDevices") {
+    const auto strategy
+      = EPLJSONUtils::GetStringByName(inPayload, "matchStrategy") == "ID"
+      ? DeviceMatchStrategy::ID
+      : DeviceMatchStrategy::Fuzzy;
+    auto resolved = json::object();
+    if (inPayload.contains("slots") && inPayload.at("slots").is_object()) {
+      for (const auto& [slot, entry]: inPayload.at("slots").items()) {
+        resolved[slot] = "";
+        try {
+          AudioDeviceInfo device;
+          const auto& saved = entry.at("device");
+          if (saved.is_string()) {
+            device.id = saved.get<std::string>();
+          } else {
+            device = saved;
+          }
+          device.direction = entry.at("direction");
+          resolved[slot] = GetVolatileID(device, strategy);
+        } catch (const std::exception& error) {
+          ESDLog("Couldn't resolve the device in {}: {}", slot, error.what());
+        }
+      }
+    }
+    mConnectionManager->SendToPropertyInspector(
+      inAction, inContext, json({{"event", event}, {"resolved", resolved}}));
+    return;
+  }
+
   if (event == "getIconList") {
     mConnectionManager->SendToPropertyInspector(
       inAction,

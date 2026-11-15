@@ -46,7 +46,12 @@ $env:SYNC_TO_STREAMDECK = "0"
 
 Push-Location (Join-Path $root "audio-switcher-node")
 try {
-    if (-not (Test-Path "node_modules")) { Invoke-Step "Installing Node dependencies" { npm.cmd install } }
+    # Installed when missing, or when package-lock.json has changed since (npm keeps its own copy of what it last
+    # installed in node_modules\.package-lock.json) - a pull that adds a dependency needs it too.
+    $installed = Join-Path "node_modules" ".package-lock.json"
+    if (-not (Test-Path $installed) -or (Get-Item "package-lock.json").LastWriteTime -gt (Get-Item $installed).LastWriteTime) {
+        Invoke-Step "Installing Node dependencies" { npm.cmd install }
+    }
     Invoke-Step "Node plugin" { npm.cmd run build }
     Invoke-Step "Node demo" { npm.cmd run build:demo }
 }

@@ -24,7 +24,7 @@ new
 
 For example, this can be useful to switch between headphones and speakers if they are on different sound cards (e.g. USB speakers or USB headphones).
 
-By default, new buttons use fuzzy device matching and the "All" role (affecting both the default and communication device) - both can be changed per-button in the property inspector.
+By default, new buttons use fuzzy device matching and the "All" role (affecting both the default and communication device) - both can be changed per-button in the property inspector. Fuzzy matching only looks for a device again once Windows no longer has it (or has it as "not present", as when it re-creates it under a new ID); a device that's only unplugged or disabled is still itself, so a key skips it, or alerts, rather than switching to another device on the same hardware.
 
 ## Switch Audio Device
 

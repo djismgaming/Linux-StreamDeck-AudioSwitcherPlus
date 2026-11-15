@@ -50,12 +50,15 @@ export function defaultDeviceIcon(device: Pick<AudioDeviceInfo, "direction" | "i
 /**
  * Resolves a configured device reference to whichever device ID should actually be used right now -
  * ported from ButtonSettings.cpp's GetVolatileID(). With "ID" matching this is just the stored ID.
- * With "Fuzzy" matching, if the stored ID is no longer connected, this looks for a currently-connected
- * device with the same (number-prefix-stripped) interface name and endpoint name, so a device that got
- * renumbered (Windows swapping "Foo" for "2- Foo") is still recognized as the same physical device.
- * If no endpoint name matches but exactly one connected device shares the interface name, that one is
- * used: a renumbered endpoint comes back with its factory name, so a user-renamed endpoint would
- * otherwise never match again.
+ * With "Fuzzy" matching, if Windows no longer has the stored device - it's gone, or "not present", as
+ * when it's been re-created under a new ID - this looks for a currently-connected device with the same
+ * (number-prefix-stripped) interface name and endpoint name, so a device that got renumbered (Windows
+ * swapping "Foo" for "2- Foo") is still recognized as the same physical device. If no endpoint name
+ * matches but exactly one connected device shares the interface name, that one is used: a renumbered
+ * endpoint comes back with its factory name, so a user-renamed endpoint would otherwise never match
+ * again. A device that's only unplugged or disabled is still itself - pressing the key skips it, or
+ * alerts, rather than switching to another device on the same hardware - as is one saved without its
+ * names.
  */
 export function getVolatileDeviceId(
 	device: AudioDeviceInfo | undefined,
@@ -66,12 +69,13 @@ export function getVolatileDeviceId(
 
 	if (strategy === "ID") return device.id;
 
-	const currentState = snapshot?.devices[device.id]?.state;
-	if (currentState === "connected") return device.id;
-
 	if (!snapshot) return device.id;
 
-	const fuzzyInterface = fuzzifyInterface(device.interfaceName);
+	const current = snapshot.devices[device.id];
+	if (current && current.state !== "device_not_present") return device.id;
+	if (!device.interfaceName && !device.endpointName) return device.id;
+
+	const fuzzyInterface = fuzzifyInterface(device.interfaceName ?? "");
 	const connectedOnSameInterface = Object.values(snapshot.devices).filter(
 		(other) => other.state === "connected" && fuzzifyInterface(other.interfaceName) === fuzzyInterface
 	);

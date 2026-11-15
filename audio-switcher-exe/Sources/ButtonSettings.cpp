@@ -178,8 +178,6 @@ std::string FuzzifyInterface(const std::string& name) {
   return std::regex_replace(name, pattern, "$1", std::regex_constants::format_first_only);
 }
 
-namespace {
-
 std::string GetVolatileID(
   const AudioDeviceInfo& device,
   DeviceMatchStrategy strategy) {
@@ -191,7 +189,15 @@ std::string GetVolatileID(
     return device.id;
   }
 
-  if (GetAudioDeviceState(device.id) == AudioDeviceState::CONNECTED) {
+  // Only a device Windows no longer has - gone, or "not present", as when it's
+  // been re-created under a new ID - is looked for again. One that's only
+  // unplugged or disabled is still itself (pressing the key skips it, or
+  // alerts, rather than switching to another device on the same hardware), as
+  // is one saved without its names. Mirrors getVolatileDeviceId() in the Node
+  // plugin's device-match.ts.
+  if (
+    GetAudioDeviceState(device.id) != AudioDeviceState::DEVICE_NOT_PRESENT
+    || (device.interfaceName.empty() && device.endpointName.empty())) {
     return device.id;
   }
 
@@ -231,7 +237,6 @@ std::string GetVolatileID(
     "Failed fuzzy match for {}/{}", device.interfaceName, device.endpointName);
   return device.id;
 }
-}// namespace
 
 std::string ButtonSettings::VolatileID(const AudioDeviceInfo& device) const {
   return GetVolatileID(device, matchStrategy);

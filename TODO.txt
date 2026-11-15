@@ -87,6 +87,10 @@ Still working from 1.1.0 (quick pass)
 [ ] The Sound Control Panel and Sound Settings keys open their windows and show Windows' Sound icon.
 [ ] The buttons in the key's settings that open both windows.
 [ ] Fuzzy matching finds a re-plugged device again; Exact doesn't.
+[ ] Fuzzy matching never swaps an unplugged or disabled device for another on the same hardware (e.g. unplugged
+    Realtek headphones don't become the Realtek speakers): the key skips that device, or alerts.
+[ ] A renumbered device shows in its key's list as found again, with a "Found again by name" note in Device
+    details. Opening the panel doesn't save over the original device; picking one in the list does.
 [ ] "Hide disabled and unplugged devices" and "Hide device type" change the device lists.
 
 
@@ -102,7 +106,8 @@ Next release - before publishing
 [ ] Update the gallery (marketplace/media-generator/gallery.html): its slides still show Set and Toggle keys
     and panels. Re-run render.ps1, then upload the new and changed slides in Maker Console.
 [ ] Reword the latest commit's message (its first line is just "```") before pushing.
-[ ] Decide whether the "WIP fix for fuzzy logic" stash goes in this release.
+[ ] The "WIP fix for fuzzy logic" stash is ported into this release (see the fuzzy-matching tests above). Once
+    that's tested, the stash can be dropped (git stash drop).
 [ ] Push, then push a 1.2.0 tag - CI drafts the GitHub release. Attach the exe package to it.
 
 

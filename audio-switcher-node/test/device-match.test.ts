@@ -76,3 +76,23 @@ test("a device is the same one once Windows renumbers it, but not another endpoi
 	assert.equal(isSameDevice(bare, device("id-1", "Realtek Audio", "Speakers", "connected")), true);
 	assert.equal(isSameDevice(bare, device("id-2", "", "", "connected")), false);
 });
+
+// Headphones on a sound card whose speakers are its only connected output.
+const realtekSpeakers = device("speakers", "Realtek(R) Audio", "Speakers", "connected");
+const realtekHeadphones = (state: AudioDeviceInfo["state"]) => device("headphones", "Realtek(R) Audio", "Headphones", state);
+
+test("fuzzy keeps a device that's only unplugged or disabled, rather than another on the same hardware", () => {
+	for (const state of ["device_present_no_connection", "device_disabled"] as const) {
+		assert.equal(getVolatileDeviceId(realtekHeadphones(state), "Fuzzy", snapshot(realtekSpeakers, realtekHeadphones(state))), "headphones");
+	}
+});
+
+test("fuzzy looks again for a device Windows no longer has, or has as not present", () => {
+	assert.equal(getVolatileDeviceId(realtekHeadphones("connected"), "Fuzzy", snapshot(realtekSpeakers)), "speakers");
+	assert.equal(getVolatileDeviceId(realtekHeadphones("connected"), "Fuzzy", snapshot(realtekSpeakers, realtekHeadphones("device_not_present"))), "speakers");
+});
+
+test("fuzzy keeps a device saved without its names", () => {
+	const bare = { ...realtekHeadphones("connected"), interfaceName: "", endpointName: "" };
+	assert.equal(getVolatileDeviceId(bare, "Fuzzy", snapshot(device("other", "", "", "connected"))), "headphones");
+});

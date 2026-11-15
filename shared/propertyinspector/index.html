@@ -230,14 +230,14 @@
           <label>Matching</label>
           <div class="ctl">
             <div class="seg">
-              <input id="fuzzyMatch" type="radio" name="matchStrategy" value="Fuzzy" onchange="saveSettings();" />
+              <input id="fuzzyMatch" type="radio" name="matchStrategy" value="Fuzzy" onchange="updateMatchStrategy();" />
               <label for="fuzzyMatch">Fuzzy</label>
-              <input id="exactMatch" type="radio" name="matchStrategy" value="ID" onchange="saveSettings();" />
+              <input id="exactMatch" type="radio" name="matchStrategy" value="ID" onchange="updateMatchStrategy();" />
               <label for="exactMatch">Exact</label>
             </div>
           </div>
         </div>
-        <div class="hint" id="matchingHint">Fuzzy follows the device when Windows renumbers it; Exact uses this endpoint ID only. Windows gives a re-plugged device a new ID and a "2-" prefix, and Fuzzy finds it again by name.</div>
+        <div class="hint" id="matchingHint">Fuzzy follows the device when Windows renumbers it; Exact uses this endpoint ID only. Windows gives a re-plugged device a new ID and a "2-" prefix, and Fuzzy finds it again by name. A device that's only unplugged or disabled is never swapped for another.</div>
       </div>
     </details>
 
@@ -507,8 +507,8 @@
       const count = settings.devices.length;
       entryViews = settings.devices.map((entry, index) => {
         const view = {
-          device: el('select', { onchange: () => saveSettings() }),
-          input: el('select', { onchange: () => saveSettings() }),
+          device: el('select', { onchange: () => saveSettings(slotKey(index, 'device')) }),
+          input: el('select', { onchange: () => saveSettings(slotKey(index, 'input')) }),
           picker: el('div', { className: 'grid' }),
           color: el('input', { type: 'color' }),
         };
@@ -551,9 +551,52 @@
     }
 
     function refreshDeviceEntries() {
+      // The devices may be in other places now, so which device each is now is asked again.
+      resolvedIds = {};
       renderDeviceEntries();
       updateDeviceLists();
       saveSettings();
+      requestResolution();
+    }
+
+    // A device's slot: its place in the key's list and its field, such as "0.device" or "1.input".
+    function slotKey(index, field) {
+      return `${index}.${field}`;
+    }
+
+    // Which device each saved one is now, by slot, as the plugin finds it when the key's pressed (see
+    // requestResolution).
+    var resolvedIds = {};
+
+    // Asks the plugin which device each of the key's saved devices is now - itself, or with Fuzzy matching, the one
+    // it was re-created as when Windows renumbered it - with the plugin's own matching (getVolatileDeviceId() in
+    // device-match.ts, GetVolatileID() in ButtonSettings.cpp), rather than a copy of it here.
+    function requestResolution() {
+      if (isVolumeAction) return;
+      const slots = {};
+      settings.devices.forEach((entry, index) => {
+        for (const field of deviceFields()) {
+          const direction = fieldDirection(field);
+          const savedDirection = savedDeviceDirection(entry[field]);
+          if (!entry[field] || (savedDirection && savedDirection !== direction)) continue;
+          slots[slotKey(index, field)] = { device: entry[field], direction };
+        }
+      });
+      const matchStrategy = document.getElementById('exactMatch').checked ? 'ID' : 'Fuzzy';
+      send("sendToPlugin", { event: "resolveDevices", matchStrategy, slots });
+    }
+
+    // The device a slot's list shows: the one pressing the key would use now, as the plugin found it, or until it
+    // says, the saved one. It's only shown - the saved device stays as it was unless another's picked (see
+    // saveKeySettings).
+    function shownDeviceId(index, field) {
+      const resolved = resolvedIds[slotKey(index, field)];
+      return resolved && (devicesFor(fieldDirection(field)) || {})[resolved] ? resolved : savedDeviceId(settings.devices[index][field]);
+    }
+
+    function updateMatchStrategy() {
+      saveSettings();
+      requestResolution();
     }
 
     function updateDeviceLists() {
@@ -565,7 +608,7 @@
     function fillDeviceList(selector, index, field) {
       const direction = fieldDirection(field);
       const devices = devicesFor(direction);
-      const selectedId = savedDeviceId(settings.devices[index][field]);
+      const selectedId = shownDeviceId(index, field);
 
       const state_sort = {
         "connected": 0,
@@ -607,12 +650,13 @@
       });
 
       // A saved device that isn't listed (hidden, or no longer seen by Windows) stays as an option of its own,
-      // labelled as it was saved. Every device (and, in Both, every input) is picked from the one list, so each
-      // list offers all of them. A device saved while the other direction was selected must not be carried over
-      // (it would show up as a duplicate with the label saved from that other direction).
-      for (const entry of settings.devices) {
+      // labelled as it was saved - unless the plugin found the device it was re-created as, which is listed. Every
+      // device (and, in Both, every input) is picked from the one list, so each list offers all of them. A device
+      // saved while the other direction was selected must not be carried over (it would show up as a duplicate with
+      // the label saved from that other direction).
+      for (const [entryIndex, entry] of settings.devices.entries()) {
         for (const other of deviceFields()) {
-          const id = savedDeviceId(entry[other]);
+          const id = shownDeviceId(entryIndex, other);
           const savedDirection = savedDeviceDirection(entry[other]);
           if (!id || fieldDirection(other) !== direction || (savedDirection && savedDirection !== direction)) continue;
           if (selector.querySelector(`option[value="${id}"]`)) continue;
@@ -649,7 +693,8 @@
     };
 
     // "Device details": a card for each of the key's devices (and in Both, its input), headed once there's more than
-    // one.
+    // one - each device as Windows has it now (the one its list shows), or the saved one's label, if Windows no
+    // longer has it.
     function renderDeviceInfoCards() {
       const fields = deviceFields();
       const several = settings.devices.length > 1;
@@ -660,14 +705,16 @@
             .filter(Boolean).join(' ');
           if (heading) cards.push(el('div', { className: 'card-heading', textContent: heading[0].toUpperCase() + heading.slice(1) }));
           const card = el('div', { className: 'card' });
-          renderDeviceInfo(card, entry[field], entry[labelKey(field)]);
+          const shownId = shownDeviceId(index, field);
+          const device = (devicesFor(fieldDirection(field)) || {})[shownId];
+          renderDeviceInfo(card, device, entry[labelKey(field)], shownId !== savedDeviceId(entry[field]));
           cards.push(card);
         }
       });
       document.getElementById('deviceInfoCards').replaceChildren(...cards);
     }
 
-    function renderDeviceInfo(card, device, fallbackLabel) {
+    function renderDeviceInfo(card, device, fallbackLabel, foundAgain) {
       while (card.firstChild) card.removeChild(card.firstChild);
 
       if (!device) {
@@ -702,6 +749,7 @@
       pill.textContent = stateLabel;
       addRow("state", pill);
       addRow("id", device.id).className = "mono";
+      if (foundAgain) addRow("note", "Found again by name - saved under an earlier ID");
       card.appendChild(list);
     }
 
@@ -721,10 +769,13 @@
           copyDevice(entry, 'input', 'device');
         }
       }
+      // Which device each saved one is now is asked again, as the slots may hold other devices now.
+      resolvedIds = {};
       setupForDirection();
       updateDeviceLists();
       renderAllIconPickers();
       saveSettings();
+      requestResolution();
     }
 
     function copyDevice(entry, from, to) {
@@ -988,6 +1039,13 @@
         return;
       }
 
+      if (payload.event === "resolveDevices") {
+        resolvedIds = payload.resolved || {};
+        updateDeviceLists();
+        renderDeviceInfoCards();
+        return;
+      }
+
       if (payload.event !== "getDeviceList") return;
 
       const direction = settings.direction === "input" || settings.direction === "both" ? settings.direction : "output";
@@ -1021,25 +1079,40 @@
       renderAllIconPickers();
       document.getElementById('mainWrapper').classList.remove('hidden');
       saveSettings();
+      requestResolution();
     }
 
-    function saveSettings() {
+    // `pickedSlot`: the slot (see slotKey) of the key's device whose list a device was just picked in, if any (see
+    // saveKeySettings).
+    function saveSettings(pickedSlot) {
       if (isVolumeAction) saveDialSettings();
-      else saveKeySettings();
+      else saveKeySettings(pickedSlot);
       // A key's devices - or the dial's direction and role - decide whose icons its pickers show.
       renderAllIconPickers();
     }
 
-    function saveKeySettings() {
+    // A device is only written from its list when a device is picked there, or when it's empty or holds a device of
+    // the other direction (a new key or device, or the direction changed). Opening the panel, or changing anything
+    // else here, leaves a saved device as it was: its names are what the plugin finds it again by when Windows
+    // renumbers it, and a list only has what Windows has now - so writing every device back from its list would swap
+    // a missing device for another, or lose it.
+    function saveKeySettings(pickedSlot) {
       settings.devices.forEach((entry, index) => {
         const view = entryViews[index];
         if (!view) return;
         for (const field of deviceFields()) {
+          const slot = slotKey(index, field);
           const selector = view[field];
           const id = selector.value;
-          // An empty ID means the list is empty. A saved device Windows no longer lists stays as it was saved.
-          entry[field] = devicesFor(fieldDirection(field))[id] || (id && savedDeviceId(entry[field]) === id ? entry[field] : undefined);
-          entry[labelKey(field)] = id ? selector.querySelector(`option[value="${id}"]`)?.label : undefined;
+          const picked = devicesFor(fieldDirection(field))[id];
+          const savedDirection = savedDeviceDirection(entry[field]);
+          const fits = entry[field] && (!savedDirection || savedDirection === fieldDirection(field));
+          // An empty ID means the list is empty; one that isn't listed is the saved device's own option.
+          if ((slot === pickedSlot || !fits) && (picked || !id)) {
+            entry[field] = picked;
+            entry[labelKey(field)] = id ? selector.querySelector(`option[value="${id}"]`)?.label : undefined;
+            delete resolvedIds[slot];
+          }
           selector.title = entry[labelKey(field)] || '';
         }
       });

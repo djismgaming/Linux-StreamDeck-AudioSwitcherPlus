@@ -12,7 +12,7 @@ import { audioDeviceService } from "../audio-device-service";
 import { onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
 import { migrateSettings } from "../settings-migration";
 import { PLUGIN_UUID } from "../edition";
-import { handlePropertyInspectorMessage } from "../pi-bridge";
+import { handlePropertyInspectorMessage, type PropertyInspectorMessage } from "../pi-bridge";
 import { backfillDeviceInfo, forgetState, performKeyPress, updateState } from "../state-sync";
 import type { ButtonSettings } from "../types";
 
@@ -87,8 +87,7 @@ class DeviceKeyAction extends SingletonAction<ButtonSettings> {
 	}
 
 	override async onSendToPlugin(ev: SendToPluginEvent<any, ButtonSettings>): Promise<void> {
-		const payload = ev.payload as { event?: string } | undefined;
-		await handlePropertyInspectorMessage(payload?.event).catch((error) => streamDeck.logger.error("Failed to handle PI message", error));
+		await handlePropertyInspectorMessage(ev.payload as PropertyInspectorMessage | undefined).catch((error) => streamDeck.logger.error("Failed to handle PI message", error));
 	}
 }
 
