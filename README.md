@@ -6,7 +6,7 @@ StreamDeck-AudioSwitcherPlus is an Elgato Stream Deck plugin for setting the def
 
 ## Two implementations, one plugin
 
-This repo contains two separate, independently-installable builds of the same plugin concept - same feature set (device direction, default/communication/"all" role, fuzzy device matching, custom icons/colors, sound settings keys, a Stream Deck + volume dial), different underlying tech:
+This repo contains two separate, independently-installable builds of the same plugin concept - same feature set (a key that switches between any number of devices, device direction, default/communication/"all" role, fuzzy device matching, custom icons/colors, sound settings keys, a Stream Deck + volume dial), different underlying tech:
 
 | | [`audio-switcher-exe/`](audio-switcher-exe/) | [`audio-switcher-node/`](audio-switcher-node/) |
 |---|---|---|

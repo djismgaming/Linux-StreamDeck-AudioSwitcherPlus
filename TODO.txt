@@ -70,7 +70,7 @@ Volume dial (Stream Deck +)
     version's volume screen has no count, and its title still starts at the left edge.
 [ ] Picking screen: the icon is the same size as on the volume screen, and the name the same font as the
     volume screen's title.
-[ ] Picking screen: after each turn the icons slide round into place (the one coming in from the side the dial
+[x] Picking screen: after each turn the icons slide round into place (the one coming in from the side the dial
     was turned toward grows into the middle) instead of jumping. Turning fast or several ticks at once still ends
     on the right device, with no stutter or lag; with two devices, and with one (which doesn't slide), it looks
     as before. The icons look smooth, not jagged, at every size.
@@ -89,7 +89,7 @@ Device icons and colors
 
 Still working from 1.1.0 (quick pass)
 [ ] The Sound Control Panel and Sound Settings keys open their windows and show Windows' Sound icon.
-[ ] The buttons in the key's settings that open both windows.
+[ ] The buttons in the key's settings that open both windows work.
 [ ] Fuzzy matching finds a re-plugged device again; Exact doesn't.
 [ ] Fuzzy matching never swaps an unplugged or disabled device for another on the same hardware (e.g. unplugged
     Realtek headphones don't become the Realtek speakers): the key skips that device, or alerts.
@@ -101,18 +101,19 @@ Still working from 1.1.0 (quick pass)
 Next release - before publishing
 --------------------------------
 
-[ ] Bump shared/VERSION (1.1.0 -> 1.2.0) and rebuild, so the packages carry the new number.
-[ ] Add a 1.2.0 section to the CHANGELOG.md in marketplace/full, demo and exe: Switch Audio Device (and that
-    Set and Toggle keys carry on as it), the volume dial and its muted look, device icons and colors, and
-    default icons - and for the demo, that the dial counts toward the limit.
-[ ] Update both description.txt files: they name Set and Toggle, and don't mention the dial or device icons.
-    Mind the 1,500-character limit (about 40 spare now).
-[ ] Update the gallery (marketplace/media-generator/gallery.html): its slides still show Set and Toggle keys
-    and panels, and slide 7's video jumps between devices while picking where the dial now slides its icons
-    round. Re-run render.ps1, then upload the new and changed slides in Maker Console.
-[ ] Reword the latest commit's message (its first line is just "```") before pushing.
-[ ] The "WIP fix for fuzzy logic" stash is ported into this release (see the fuzzy-matching tests above). Once
-    that's tested, the stash can be dropped (git stash drop).
+[x] Bump shared/VERSION (1.1.0 -> 1.2.0).
+[ ] Rebuild (build-all.ps1), so the three packages in marketplace/ carry 1.2.0 - they're still 1.1.0 until then.
+[x] Add a 1.2.0 section to the CHANGELOG.md in marketplace/full, demo and exe.
+[x] Update both description.txt files for Switch Audio Device, the dial and device icons (1,469 and 1,473
+    characters of the 1,500 allowed; 1,493 and 1,497 if each line break counted as two).
+[ ] In Maker Console, for both listings: upload the 1.2.0 package, paste its CHANGELOG.md bullets into the
+    release notes, and paste the new description.txt.
+[ ] Upload the gallery in Maker Console, for both listings (marketplace/full and demo): it's re-rendered for
+    1.2.0 - Switch Audio Device in place of Set and Toggle, device icons, the dial's ignore list, the dial's
+    icons sliding in slide 7's video, and in the demo "10 switches per key or dial". The thumbnail and every
+    slide but the full listing's gallery-1.png changed, and all three videos; icon.png didn't. (Re-run
+    media-generator/render.ps1 if the panel, icons or demo limits change again.)
+[x] The "WIP fix for fuzzy logic" stash is ported into this release (commit b87ae61) and dropped.
 [ ] Push, then push a 1.2.0 tag - CI drafts the GitHub release. Attach the exe package to it.
 
 

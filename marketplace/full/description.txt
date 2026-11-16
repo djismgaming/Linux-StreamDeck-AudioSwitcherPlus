@@ -1,24 +1,23 @@
-Free demo (every feature, 10 switches per key):
+Free demo (every feature, 10 switches per key or dial):
 https://marketplace.elgato.com/product/audio-switcher-plus-demo-9d3f512f-8012-448d-ba35-d2c10805451d
 
-Audio Switcher Plus changes your Windows audio device from a Stream Deck key. Flip between headphones and speakers with one press, or give each device its own key. Every key shows which device is active. Works for microphones too.
+Audio Switcher Plus changes your Windows audio device from Stream Deck. Give a key one device, flip between two, or go through several with each press. Every key shows which device is active. Works for microphones too, and Stream Deck + gets a volume dial.
 
 Features
-• Toggle Audio Device: one key flips between two devices (with Both, each brings its own mic)
-• Set Audio Device: one key per device, lit while that device is active
+• Switch Audio Device: one key for one device or many; each press goes to the next
 • Output, input or both: e.g. a headset's headphones and mic together
 • Role: Default, Communications (calling apps), or All for both
 • Live status: keys update instantly, even when you switch in Windows
+• Volume dial (Stream Deck +): turn for volume, press to mute, tap its screen to switch devices
+• Your icons and colors: pick them once per device, and every key and dial follows
 • Follows your devices: finds a device again after Windows renumbers it
-• Clean device list: hide unplugged devices and device types
-• Your icons and colors: headphones, speaker, earbuds or mic, in any color
 • Sound settings keys: open the classic Sound control panel or Sound in Windows Settings
 • Nothing to install: runs inside Stream Deck, so Smart App Control can't block it
 
 Setup
-1. Drag "Toggle Audio Device" or "Set Audio Device" onto a key.
-2. Pick Output, Input or Both, then your device (two for Toggle).
-3. Optionally pick an icon and colors.
+1. Drag "Switch Audio Device" onto a key.
+2. Pick Output, Input or Both, then your device. Add more to switch between them.
+3. Optionally pick an icon and color.
 
 Based on Fred Emmott's open-source Audio Switcher, with added features.
 
