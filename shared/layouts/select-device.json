@@ -18,21 +18,9 @@
 			"font": { "size": 16, "weight": 600 }
 		},
 		{
-			"key": "previous",
+			"key": "icons",
 			"type": "pixmap",
-			"rect": [24, 53, 28, 28],
-			"opacity": 0.5
-		},
-		{
-			"key": "icon",
-			"type": "pixmap",
-			"rect": [68, 35, 64, 64]
-		},
-		{
-			"key": "next",
-			"type": "pixmap",
-			"rect": [148, 53, 28, 28],
-			"opacity": 0.5
+			"rect": [0, 35, 200, 64]
 		}
 	]
 }

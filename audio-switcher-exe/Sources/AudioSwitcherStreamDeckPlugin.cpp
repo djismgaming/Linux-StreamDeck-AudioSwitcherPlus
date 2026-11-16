@@ -421,6 +421,86 @@ std::string RecolorPngAsBase64(
     reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
 }
 
+constexpr std::string_view PNG_DATA_URI_PREFIX {"data:image/png;base64,"};
+
+// A PNG data URI shrunk to fit `size` pixels square (keeping its shape), each
+// pixel the average of those it covers; one no larger, or one that can't be
+// read, is left as it is. For icons drawn small inside an SVG, which Stream
+// Deck scales less smoothly than it does an image on its own. Matches
+// shrinkPngDataUri() in the Node plugin's png-recolor.ts.
+std::string ShrinkPngDataUri(const std::string& dataUri, const int size) {
+  if (!dataUri.starts_with(PNG_DATA_URI_PREFIX)) {
+    return dataUri;
+  }
+  const auto png
+    = websocketpp::base64_decode(dataUri.substr(PNG_DATA_URI_PREFIX.size()));
+  int width = 0, height = 0, sourceChannels = 0;
+  unsigned char* source = stbi_load_from_memory(
+    reinterpret_cast<const unsigned char*>(png.data()),
+    static_cast<int>(png.size()),
+    &width,
+    &height,
+    &sourceChannels,
+    4);
+  if (!source) {
+    return dataUri;
+  }
+  const auto scale
+    = static_cast<double>(size) / (width > height ? width : height);
+  if (scale >= 1) {
+    stbi_image_free(source);
+    return dataUri;
+  }
+  const auto outWidth
+    = (std::max)(1, static_cast<int>(std::lround(width * scale)));
+  const auto outHeight
+    = (std::max)(1, static_cast<int>(std::lround(height * scale)));
+  std::vector<unsigned char> pixels(
+    static_cast<size_t>(outWidth) * outHeight * 4);
+  for (int y = 0; y < outHeight; ++y) {
+    const auto top = y * height / outHeight;
+    const auto bottom = (std::max)(top + 1, (y + 1) * height / outHeight);
+    for (int x = 0; x < outWidth; ++x) {
+      const auto left = x * width / outWidth;
+      const auto right = (std::max)(left + 1, (x + 1) * width / outWidth);
+      // Weighted by alpha, so a transparent pixel's color doesn't bleed into
+      // the edge.
+      unsigned long long r = 0, g = 0, b = 0, a = 0;
+      for (int sy = top; sy < bottom; ++sy) {
+        for (int sx = left; sx < right; ++sx) {
+          const auto* pixel = source + (static_cast<size_t>(sy) * width + sx) * 4;
+          r += pixel[0] * pixel[3];
+          g += pixel[1] * pixel[3];
+          b += pixel[2] * pixel[3];
+          a += pixel[3];
+        }
+      }
+      auto* out = pixels.data() + (static_cast<size_t>(y) * outWidth + x) * 4;
+      if (a > 0) {
+        out[0] = static_cast<unsigned char>(std::lround(double(r) / a));
+        out[1] = static_cast<unsigned char>(std::lround(double(g) / a));
+        out[2] = static_cast<unsigned char>(std::lround(double(b) / a));
+      }
+      out[3] = static_cast<unsigned char>(
+        std::lround(double(a) / ((bottom - top) * (right - left))));
+    }
+  }
+  stbi_image_free(source);
+
+  std::string pngOut;
+  stbi_write_png_to_func(
+    &PngWriteCallback,
+    &pngOut,
+    outWidth,
+    outHeight,
+    4,
+    pixels.data(),
+    outWidth * 4);
+  return std::string {PNG_DATA_URI_PREFIX}
+    + websocketpp::base64_encode(
+      reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
+}
+
 // The Sound control panel and Settings keys show the Sound control panel's
 // own icon, at the size the other icons look on a key.
 constexpr int KEY_IMAGE_SIZE = 144;
@@ -631,6 +711,94 @@ constexpr auto SELECT_TIMEOUT = std::chrono::seconds(10);
 // the manifest (both in shared/layouts/).
 constexpr std::string_view SELECT_LAYOUT {"layouts/select-device.json"};
 constexpr std::string_view VOLUME_LAYOUT {"layouts/volume.json"};
+
+// The row of icons while picking a device, drawn as one image for the "icons"
+// item of select-device.json: the device shown, large, in the middle, between
+// the smaller, faded icons of the devices a turn either way would show. After
+// a turn the icons slide into place rather than jump there. Mirrors
+// icon-strip.ts in the Node plugin.
+//
+// The "icons" item's size, and where the icons sit in it: the middle one's
+// size, the others' size and how far apart they are, and how faded the others
+// are. The icons a place either side are shown; one two places away is just
+// out of sight.
+constexpr int STRIP_WIDTH = 200;
+constexpr int STRIP_HEIGHT = 64;
+constexpr double LARGE_ICON = 64;
+constexpr double SMALL_ICON = 28;
+constexpr double ICON_SPACING = 62;
+constexpr double SIDE_OPACITY = 0.5;
+constexpr int SHOWN_REACH = 2;
+// How long the icons take to slide into place after a turn, how often they're
+// drawn meanwhile, and how many places away they can start from, however fast
+// the dial's turned.
+constexpr auto SLIDE_DURATION = std::chrono::milliseconds(200);
+constexpr auto SLIDE_FRAME = std::chrono::milliseconds(30);
+constexpr double MAX_SLIDE = 2;
+// The furthest a device can be from the one shown and still be in sight,
+// partway through a slide.
+constexpr int STRIP_REACH = SHOWN_REACH + static_cast<int>(MAX_SLIDE) - 1;
+// The size the icons are made at for the strip: its largest, so they're only
+// ever drawn the same size or smaller.
+constexpr int STRIP_ICON_SIZE = static_cast<int>(LARGE_ICON);
+
+// How many places from where they end up the icons are `now`, having started
+// `from` places away (positive: to the right) at `start`: easing out to none.
+double SlideOffset(
+  const double from,
+  const std::chrono::steady_clock::time_point start,
+  const std::chrono::steady_clock::time_point now) {
+  if (from == 0) {
+    return 0;
+  }
+  const auto done = std::clamp(
+    std::chrono::duration<double>(now - start) / SLIDE_DURATION, 0.0, 1.0);
+  return from * (1 - done) * (1 - done);
+}
+
+// The strip as an SVG data URI, with `offset` places still to slide. `around`
+// holds the icons (data URIs) of the devices round the one shown, in order,
+// with it in the middle; empty where there's none. Empty if there's nothing to
+// draw.
+std::string IconStrip(
+  const std::vector<std::string>& around,
+  const double offset) {
+  const auto reach = static_cast<int>(around.size() / 2);
+  std::string images;
+  for (int place = -reach; place <= reach; ++place) {
+    const auto& icon = around.at(static_cast<size_t>(place + reach));
+    const auto at = place + offset;
+    const auto distance = std::abs(at);
+    if (icon.empty() || distance >= SHOWN_REACH) {
+      continue;
+    }
+    // Shrinking and fading from the middle to a place either side, then fading
+    // on out of sight.
+    const auto size = distance < 1
+      ? LARGE_ICON + (SMALL_ICON - LARGE_ICON) * distance
+      : SMALL_ICON;
+    const auto opacity = distance < 1
+      ? 1 + (SIDE_OPACITY - 1) * distance
+      : SIDE_OPACITY * (SHOWN_REACH - distance);
+    images += std::format(
+      R"(<image x="{:.2f}" y="{:.2f}" width="{:.2f}" height="{:.2f}" opacity="{:.2f}" xlink:href="{}"/>)",
+      STRIP_WIDTH / 2.0 + ICON_SPACING * at - size / 2,
+      (STRIP_HEIGHT - size) / 2,
+      size,
+      size,
+      opacity,
+      icon);
+  }
+  if (images.empty()) {
+    return {};
+  }
+  const auto svg = std::format(
+                     R"(<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{0}" height="{1}" viewBox="0 0 {0} {1}">)",
+                     STRIP_WIDTH,
+                     STRIP_HEIGHT)
+    + images + "</svg>";
+  return "data:image/svg+xml;base64," + websocketpp::base64_encode(svg);
+}
 
 // Whether two devices are the same one: by the key its icon is kept under, so
 // a renumbered device still is - or, for one saved without its names, by ID.
@@ -1391,35 +1559,50 @@ void AudioSwitcherStreamDeckPlugin::MoveSelection(Dial& dial, const int ticks) {
   const auto index
     = it == devices.end() ? 0 : static_cast<int>(it - devices.begin());
   const auto next = ((index + ticks) % count + count) % count;
-  Select(dial, devices, static_cast<size_t>(next));
+  // The icons slide round to it, unless it's the only one.
+  Select(dial, devices, static_cast<size_t>(next), count > 1 ? ticks : 0);
 }
 
-// Shows one of `devices` as the one to switch to, until a while without a turn
-// or a tap (see WatchSelection).
+// Shows one of `devices` as the one to switch to, after a turn of `ticks`
+// (positive: clockwise, to the next device) sliding the icons round to it,
+// until a while without a turn or a tap (see WatchSelection).
 void AudioSwitcherStreamDeckPlugin::Select(
   Dial& dial,
   const std::vector<AudioDeviceInfo>& devices,
-  const size_t index) {
+  const size_t index,
+  const int ticks) {
   const auto& device = devices.at(index);
   auto& selection = *dial.selection;
   selection.deviceID = device.id;
   selection.name = SelectionName(device, devices, dial.settings.nameFormat);
-  selection.icon = SelectionIcon(dial, device);
-  // The devices a turn either way would show.
-  const auto count = devices.size();
-  selection.previousIcon = count > 1
-    ? SelectionIcon(dial, devices.at((index + count - 1) % count))
-    : std::string {};
-  selection.nextIcon = count > 1
-    ? SelectionIcon(dial, devices.at((index + 1) % count))
-    : std::string {};
-  selection.deadline = std::chrono::steady_clock::now() + SELECT_TIMEOUT;
+  // The devices round it, as far as can be in sight while the icons slide.
+  const auto count = static_cast<int>(devices.size());
+  const auto reach = count > 1 ? STRIP_REACH : 0;
+  selection.around.clear();
+  for (int place = -reach; place <= reach; ++place) {
+    const auto at = ((static_cast<int>(index) + place) % count + count) % count;
+    selection.around.push_back(
+      SelectionIcon(dial, devices.at(static_cast<size_t>(at))));
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (ticks != 0) {
+    // The device shown before the turn starts out in the middle, and the new
+    // one slides in from its side - from wherever a slide still going has got
+    // to.
+    selection.slideFrom = std::clamp(
+      SlideOffset(selection.slideFrom, selection.slideStart, now) + ticks,
+      -MAX_SLIDE,
+      MAX_SLIDE);
+    selection.slideStart = now;
+  }
+  selection.deadline = now + SELECT_TIMEOUT;
   RenderDial(dial);
 }
 
 // A device's icon while picking: the one picked for the device, even if the
 // dial has its own (its own is for whichever it follows, and would make every
-// device look alike), or its own until one is.
+// device look alike), or its own until one is - made only as large as it's
+// shown.
 std::string AudioSwitcherStreamDeckPlugin::SelectionIcon(
   Dial& dial,
   const AudioDeviceInfo& device) {
@@ -1430,8 +1613,9 @@ std::string AudioSwitcherStreamDeckPlugin::SelectionIcon(
   auto settings = dial.settings;
   settings.overrideDeviceIcons = false;
   settings.overrideDeviceColors = false;
-  return icons[device.id]
-    = DialIconFor(settings, DeviceIconKey(device), DefaultDeviceIcon(device));
+  return icons[device.id] = ShrinkPngDataUri(
+           DialIconFor(settings, DeviceIconKey(device), DefaultDeviceIcon(device)),
+           STRIP_ICON_SIZE);
 }
 
 void AudioSwitcherStreamDeckPlugin::StopSelecting(Dial& dial) {
@@ -1471,13 +1655,15 @@ void AudioSwitcherStreamDeckPlugin::SwitchToSelected(
   }
 }
 
-// Ends a pick that's gone a while without a turn or a tap, switching nothing.
+// Draws the icons sliding into place after each turn, and ends a pick that's
+// gone a while without a turn or a tap, switching nothing.
 void AudioSwitcherStreamDeckPlugin::WatchSelection(
   const std::string& context,
   const unsigned session) {
   const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   while (true) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    // Often enough to draw each frame of a slide.
+    std::this_thread::sleep_for(SLIDE_FRAME);
     std::scoped_lock lock(mDialsMutex);
     const auto it = mDials.find(context);
     if (
@@ -1485,9 +1671,18 @@ void AudioSwitcherStreamDeckPlugin::WatchSelection(
       || it->second.selection->session != session) {
       break;
     }
-    if (std::chrono::steady_clock::now() >= it->second.selection->deadline) {
+    auto& selection = *it->second.selection;
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= selection.deadline) {
       StopSelecting(it->second);
       break;
+    }
+    if (selection.slideFrom != 0) {
+      // The last frame, once the icons are in place.
+      if (now - selection.slideStart >= SLIDE_DURATION) {
+        selection.slideFrom = 0;
+      }
+      RenderDial(it->second);
     }
   }
   if (SUCCEEDED(com)) {
@@ -1507,19 +1702,22 @@ void AudioSwitcherStreamDeckPlugin::RenderDial(const Dial& dial) {
     // While picking a device, in its own layout
     // (shared/layouts/select-device.json): its name across the top and its
     // icon, large, in the middle, between the icons of the devices a turn
-    // either way would show. (The demo's count isn't needed: there's no exe
-    // demo.)
-    const auto pixmap = [](const std::string& icon) {
-      return icon.empty() ? json {{"enabled", false}}
-                          : json {{"value", icon}, {"enabled", true}};
-    };
+    // either way would show, all drawn as one image so they can slide into
+    // place after a turn (see IconStrip). (The demo's count isn't needed:
+    // there's no exe demo.)
     const auto& selection = *dial.selection;
+    const auto strip = IconStrip(
+      selection.around,
+      SlideOffset(
+        selection.slideFrom,
+        selection.slideStart,
+        std::chrono::steady_clock::now()));
     mConnectionManager->SetFeedback(
       {
         {"title", selection.name},
-        {"icon", pixmap(selection.icon)},
-        {"previous", pixmap(selection.previousIcon)},
-        {"next", pixmap(selection.nextIcon)},
+        {"icons",
+         strip.empty() ? json {{"enabled", false}}
+                       : json {{"value", strip}, {"enabled", true}}},
         {"count", ""},
       },
       dial.context);

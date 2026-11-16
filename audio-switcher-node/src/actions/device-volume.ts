@@ -16,8 +16,9 @@ import { iconFor, onDeviceIconsChanged, usesDeviceIcons } from "../device-icons"
 import { fuzzifyInterface, isSameDevice } from "../device-match";
 import { IS_DEMO, PLUGIN_UUID, switchesLeft, useSwitch } from "../edition";
 import { findIconFile } from "../icon-registry";
+import { iconStrip, SLIDE_FRAME_MS, SLIDE_MS, slideAfterTurn, slideOffset, STRIP_ICON_SIZE, type Slide } from "../icon-strip";
 import { handlePropertyInspectorMessage, type PropertyInspectorMessage } from "../pi-bridge";
-import { recolorPngToDataUri } from "../png-recolor";
+import { recolorPngToDataUri, shrinkPngDataUri } from "../png-recolor";
 import type { AudioDeviceInfo, AudioDeviceRole, AudioSnapshot, DialSettings, VolumeState } from "../types";
 
 const DEFAULT_VOLUME_STEP = 5;
@@ -35,13 +36,19 @@ const SELECT_TIMEOUT_MS = 10_000;
 const SELECT_LAYOUT = "layouts/select-device.json";
 const VOLUME_LAYOUT = IS_DEMO ? "layouts/volume-demo.json" : "layouts/volume.json";
 
-// While a device is being picked on the touchscreen: the one shown, the devices' icons as they're shown, and the timer
-// that gives up on it.
+// While a device is being picked on the touchscreen: the one shown, the devices' icons as they're shown, the timer
+// that gives up on it, and - after a turn, while the icons slide into place - the slide and the timer drawing it.
 type Selection = {
 	deviceId: string;
 	icons: Map<string, string | undefined>;
 	timer: ReturnType<typeof setTimeout>;
+	slide?: Slide & { frames: ReturnType<typeof setInterval> };
 };
+
+function endSelection(selecting: Selection): void {
+	clearTimeout(selecting.timer);
+	if (selecting.slide) clearInterval(selecting.slide.frames);
+}
 
 type Dial = {
 	action: DialAction<DialSettings>;
@@ -162,7 +169,7 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 	override onWillDisappear(ev: WillDisappearEvent<DialSettings>): void {
 		const dial = this.dials.get(ev.action.id);
 		if (!dial) return;
-		if (dial.selecting) clearTimeout(dial.selecting.timer);
+		if (dial.selecting) endSelection(dial.selecting);
 		this.dials.delete(ev.action.id);
 		audioDeviceService.release();
 		if (this.dials.size !== 0) return;
@@ -242,24 +249,47 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 			return;
 		}
 		const index = Math.max(0, devices.findIndex((device) => device.id === dial.selecting?.deviceId));
-		this.select(dial, devices[(((index + ticks) % devices.length) + devices.length) % devices.length]);
+		// The icons slide round to it, unless it's the only one.
+		this.select(dial, devices[(((index + ticks) % devices.length) + devices.length) % devices.length], devices.length > 1 ? ticks : 0);
 	}
 
-	/** Shows `device` as the one to switch to, giving up after a while without a turn or a tap. */
-	private select(dial: Dial, device: AudioDeviceInfo): void {
-		if (dial.selecting) clearTimeout(dial.selecting.timer);
+	/**
+	 * Shows `device` as the one to switch to, after a turn of `ticks` sliding the icons round to it, and giving up after
+	 * a while without a turn or a tap.
+	 */
+	private select(dial: Dial, device: AudioDeviceInfo, ticks = 0): void {
+		const previous = dial.selecting;
+		if (previous) clearTimeout(previous.timer);
 		else this.setLayout(dial, SELECT_LAYOUT);
-		dial.selecting = {
+		const selecting: Selection = {
 			deviceId: device.id,
-			icons: dial.selecting?.icons ?? new Map(),
-			timer: setTimeout(() => this.stopSelecting(dial), SELECT_TIMEOUT_MS)
+			icons: previous?.icons ?? new Map(),
+			timer: setTimeout(() => this.stopSelecting(dial), SELECT_TIMEOUT_MS),
+			slide: previous?.slide
 		};
+		if (ticks) {
+			// From wherever a slide still going has got to, with the timer it's drawn by.
+			const slide = slideAfterTurn(selecting.slide, ticks, Date.now());
+			selecting.slide = { ...slide, frames: selecting.slide?.frames ?? setInterval(() => this.drawSlide(dial), SLIDE_FRAME_MS) };
+		}
+		dial.selecting = selecting;
+		this.renderDial(dial);
+	}
+
+	/** Draws the next frame of the icons sliding into place, the last once they're there. */
+	private drawSlide(dial: Dial): void {
+		const slide = dial.selecting?.slide;
+		if (!dial.selecting || !slide) return;
+		if (Date.now() - slide.start >= SLIDE_MS) {
+			clearInterval(slide.frames);
+			dial.selecting.slide = undefined;
+		}
 		this.renderDial(dial);
 	}
 
 	private stopSelecting(dial: Dial): void {
 		if (!dial.selecting) return;
-		clearTimeout(dial.selecting.timer);
+		endSelection(dial.selecting);
 		dial.selecting = undefined;
 		this.setLayout(dial, VOLUME_LAYOUT);
 		this.renderDial(dial);
@@ -374,23 +404,18 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 	/**
 	 * While picking a device, in its own layout (shared/layouts/select-device.json): its name across the top and its
 	 * icon in the middle, as large as on the volume screen, between the icons of the devices a turn either way would
-	 * show - and, in the demo, how many switches the dial has left, in red at the top left.
+	 * show, all drawn as one image so they can slide into place after a turn (see icon-strip.ts) - and, in the demo,
+	 * how many switches the dial has left, in red at the top left.
 	 */
 	private renderSelection(dial: Dial, selecting: Selection): void {
 		const devices = selectableDevices(dial.settings, audioDeviceService.getSnapshot());
 		const index = devices.findIndex((device) => device.id === selecting.deviceId);
 		const device = devices[index];
-		const neighbour = (step: number) => (device && devices.length > 1 ? devices[(index + step + devices.length) % devices.length] : undefined);
-		const pixmap = (shown: AudioDeviceInfo | undefined) => {
-			const icon = shown && this.selectionIcon(dial, selecting, shown);
-			return icon ? { value: icon, enabled: true } : { enabled: false };
-		};
+		const strip = device && iconStrip((at) => this.selectionIcon(dial, selecting, devices[at]), devices.length, index, slideOffset(selecting.slide, Date.now()));
 		dial.action
 			.setFeedback({
 				title: device ? selectionName(device, devices, dial.settings) : "No device",
-				icon: pixmap(device),
-				previous: pixmap(neighbour(-1)),
-				next: pixmap(neighbour(1)),
+				icons: strip ? { value: strip, enabled: true } : { enabled: false },
 				count: IS_DEMO ? `${switchesLeft(dial.settings)}` : ""
 			})
 			.catch((error) => streamDeck.logger.error("Failed to set feedback", error));
@@ -398,11 +423,13 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 
 	/**
 	 * A device's icon while picking: the one picked for the device, even if the dial has its own (its own is for
-	 * whichever it follows, and would make every device look alike), or its own until one is.
+	 * whichever it follows, and would make every device look alike), or its own until one is - made only as large as
+	 * it's shown.
 	 */
 	private selectionIcon(dial: Dial, selecting: Selection, device: AudioDeviceInfo): string | undefined {
 		if (!selecting.icons.has(device.id)) {
-			selecting.icons.set(device.id, dialIcon({ ...dial.settings, overrideDeviceIcons: false, overrideDeviceColors: false }, device));
+			const icon = dialIcon({ ...dial.settings, overrideDeviceIcons: false, overrideDeviceColors: false }, device);
+			selecting.icons.set(device.id, icon && shrinkPngDataUri(icon, STRIP_ICON_SIZE));
 		}
 		return selecting.icons.get(device.id);
 	}

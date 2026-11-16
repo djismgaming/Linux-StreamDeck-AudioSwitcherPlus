@@ -70,6 +70,10 @@ Volume dial (Stream Deck +)
     version's volume screen has no count, and its title still starts at the left edge.
 [ ] Picking screen: the icon is the same size as on the volume screen, and the name the same font as the
     volume screen's title.
+[ ] Picking screen: after each turn the icons slide round into place (the one coming in from the side the dial
+    was turned toward grows into the middle) instead of jumping. Turning fast or several ticks at once still ends
+    on the right device, with no stutter or lag; with two devices, and with one (which doesn't slide), it looks
+    as before. The icons look smooth, not jagged, at every size.
 [ ] Exe: pressing and tapping work (they rely on the patched SDK - patch-streamdecksdk.cmake).
 
 Device icons and colors
@@ -104,7 +108,8 @@ Next release - before publishing
 [ ] Update both description.txt files: they name Set and Toggle, and don't mention the dial or device icons.
     Mind the 1,500-character limit (about 40 spare now).
 [ ] Update the gallery (marketplace/media-generator/gallery.html): its slides still show Set and Toggle keys
-    and panels. Re-run render.ps1, then upload the new and changed slides in Maker Console.
+    and panels, and slide 7's video jumps between devices while picking where the dial now slides its icons
+    round. Re-run render.ps1, then upload the new and changed slides in Maker Console.
 [ ] Reword the latest commit's message (its first line is just "```") before pushing.
 [ ] The "WIP fix for fuzzy logic" stash is ported into this release (see the fuzzy-matching tests above). Once
     that's tested, the stash can be dropped (git stash drop).

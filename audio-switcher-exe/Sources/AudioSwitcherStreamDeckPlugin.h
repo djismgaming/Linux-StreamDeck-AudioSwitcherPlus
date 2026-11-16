@@ -144,18 +144,21 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
     VolumeWatch watch;
 
     // While a device is being picked on the touchscreen: the one shown, as
-    // it's shown, between the icons of the devices a turn either way would
-    // show (empty if none would), the devices' icons as they're shown, and
-    // until when the pick lasts without a turn or a tap.
+    // it's shown; the icons of the devices round it, in order, as far either
+    // side as can be in sight while the icons slide, with it in the middle
+    // (just its own if it's the only one; empty where there's none); the
+    // devices' icons as they're shown; until when the pick lasts without a
+    // turn or a tap; and after a turn, while the icons slide into place, how
+    // many places away they started (positive: to the right) and when.
     struct Selection {
       std::string deviceID;
       std::string name;
-      std::string icon;
-      std::string previousIcon;
-      std::string nextIcon;
+      std::vector<std::string> around;
       std::map<std::string, std::string> icons;
       unsigned session {};
       std::chrono::steady_clock::time_point deadline;
+      double slideFrom {};
+      std::chrono::steady_clock::time_point slideStart;
     };
     std::optional<Selection> selection;
   };
@@ -199,7 +202,8 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   void Select(
     Dial& dial,
     const std::vector<AudioDeviceInfo>& devices,
-    size_t index);
+    size_t index,
+    int ticks = 0);
   std::string SelectionIcon(Dial& dial, const AudioDeviceInfo& device);
   void StopSelecting(Dial& dial);
   void SwitchToSelected(const std::string& context);
