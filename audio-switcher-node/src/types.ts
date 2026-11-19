@@ -97,9 +97,20 @@ export type DialSettings = {
  * Kept in the plugin's global settings, under "deviceIcons" by deviceIconKey(). Mirrors DeviceIcons.h.
  */
 export type DeviceIcon = {
+	// A built-in icon's ID, or a custom icon's ("custom-...", see CustomIcon).
 	icon?: string;
 	// "#RRGGBB", or empty to keep the icon file's own color. Unset if none's picked.
 	color?: string;
+};
+
+/**
+ * An icon someone added themselves, kept in the global settings under "customIcons" by its ID ("custom-..."): its
+ * name and a PNG (base64, without the "data:" prefix), always shown in its own colors. Mirrors CustomIcon in
+ * DeviceIcons.h and customIcons() in the property inspector.
+ */
+export type CustomIcon = {
+	name?: string;
+	png: string;
 };
 
 /** A device's master volume (0-1) and whether it's muted, as Windows reports them. */

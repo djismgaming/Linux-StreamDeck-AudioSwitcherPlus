@@ -16,6 +16,7 @@ What's new in each release of the full version (the Node plugin on the Marketpla
 - Dial settings: how far each click turns the volume (1-10%), and devices to leave out when switching on it
 - Device icons and colors: pick an icon and a color for a device once, and every key and dial showing it follows; a key or dial can still have its own
 - Devices start with a fitting icon: headphones, earbuds or a speaker by their name, and the mic for inputs
+- Add your own icons with the + in the icon picker
 - Fuzzy matching no longer swaps an unplugged or disabled device for another one on the same sound card
 - A device Windows renumbers keeps its icon, and its key's settings show it as found again without saving over it
 

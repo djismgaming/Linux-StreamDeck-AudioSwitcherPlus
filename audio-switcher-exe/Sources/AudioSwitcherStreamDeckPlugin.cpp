@@ -37,6 +37,7 @@ LICENSE file.
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cwctype>
 #include <format>
 #include <fstream>
 #include <functional>
@@ -1027,21 +1028,139 @@ std::string IconAsBase64(
                : ReadFileAsBase64(*file);
 }
 
-// The dial's icon as a data URI, recolored if a color's chosen: a speaker for
-// an output and a mic for an input, unless another is picked. Empty if there's
-// no such icon.
-std::string DialIcon(
-  const std::string& iconsDirectory,
-  const AudioDeviceDirection direction,
-  const IconChoice& choice) {
-  const auto iconID = !choice.icon.empty() ? choice.icon
-    : direction == AudioDeviceDirection::INPUT ? std::string {"mic"}
-                                               : std::string {"speaker"};
-  const auto base64Image = IconAsBase64(iconsDirectory, iconID, choice.color);
-  return base64Image.empty() ? std::string {}
-                             : "data:image/png;base64," + base64Image;
+// A PNG as base64 with every pixel `opacity` times as opaque - for a custom
+// icon shown as off, which on a key's black background looks dimmed.
+// Empty if it can't be read. Matches dimPngToDataUri() in the Node plugin's
+// png-recolor.ts.
+std::string DimPngAsBase64(
+  const std::vector<unsigned char>& pngBytes,
+  const double opacity) {
+  int width = 0, height = 0, sourceChannels = 0;
+  unsigned char* pixels = stbi_load_from_memory(
+    pngBytes.data(),
+    static_cast<int>(pngBytes.size()),
+    &width,
+    &height,
+    &sourceChannels,
+    4);
+  if (!pixels) {
+    return {};
+  }
+  const auto pixelCount = static_cast<size_t>(width) * height;
+  for (size_t i = 0; i < pixelCount; ++i) {
+    pixels[i * 4 + 3]
+      = static_cast<unsigned char>(std::lround(pixels[i * 4 + 3] * opacity));
+  }
+  std::string pngOut;
+  stbi_write_png_to_func(
+    &PngWriteCallback, &pngOut, width, height, 4, pixels, width * 4);
+  stbi_image_free(pixels);
+  return websocketpp::base64_encode(
+    reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
+}
+
+std::vector<unsigned char> Base64Bytes(const std::string& base64) {
+  const auto bytes = websocketpp::base64_decode(base64);
+  return {bytes.begin(), bytes.end()};
+}
+
+// The largest image file the property inspector is sent to add as a custom
+// icon.
+constexpr std::uintmax_t ICON_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+// An image picked in the property inspector to add as a custom icon, read for
+// it: {"data": the file as base64}, or {"error": why it couldn't be -
+// "missing", "notImage", "tooLarge" or "unreadable"}. Stream Deck's file
+// dialog hands the panel the file's path rather than a file it can read, so
+// the panel sends the path here (see addCustomIcon in its index.html). Mirrors
+// readIconFile() in the Node plugin's icon-file.ts.
+json ReadIconFile(const std::string& utf8Path) {
+  const ESD::filesystem::path path(Utf8ToUtf16(utf8Path));
+  if (utf8Path.empty() || !path.is_absolute()) {
+    return {{"error", "missing"}};
+  }
+  static const std::set<std::wstring> types {
+    L".png", L".jpg", L".jpeg", L".gif", L".bmp", L".webp", L".svg", L".ico"};
+  auto extension = path.extension().wstring();
+  for (auto& c: extension) {
+    c = static_cast<wchar_t>(std::towlower(c));
+  }
+  if (!types.contains(extension)) {
+    return {{"error", "notImage"}};
+  }
+  std::error_code ec;
+  if (!ESD::filesystem::is_regular_file(path, ec)) {
+    return {{"error", "missing"}};
+  }
+  const auto size = ESD::filesystem::file_size(path, ec);
+  if (ec) {
+    return {{"error", "unreadable"}};
+  }
+  if (size > ICON_FILE_MAX_BYTES) {
+    return {{"error", "tooLarge"}};
+  }
+  const auto bytes = ReadFileBytes(path);
+  if (bytes.size() != size) {
+    return {{"error", "unreadable"}};
+  }
+  return {{"data", websocketpp::base64_encode(bytes.data(), bytes.size())}};
 }
 }// namespace
+
+IconChoice AudioSwitcherStreamDeckPlugin::IconFor(
+  const std::string& deviceIconKey,
+  const std::string& deviceDefault,
+  const bool overrideIcon,
+  const bool overrideColor,
+  IconChoice own) {
+  std::optional<DeviceIcon> picked;
+  {
+    std::scoped_lock lock(mDeviceIconsMutex);
+    if (const auto it = mDeviceIcons.find(deviceIconKey);
+        it != mDeviceIcons.end()) {
+      picked = it->second;
+    }
+    // A custom icon that's been removed counts as none.
+    if (picked && !IconExists(picked->icon, mCustomIcons)) {
+      picked->icon.clear();
+    }
+    if (!IconExists(own.icon, mCustomIcons)) {
+      own.icon.clear();
+    }
+  }
+  return ChooseIcon(picked, deviceDefault, overrideIcon, overrideColor, own);
+}
+
+std::optional<CustomIcon> AudioSwitcherStreamDeckPlugin::CustomIconFor(
+  const std::string& iconID) {
+  std::scoped_lock lock(mDeviceIconsMutex);
+  const auto it = mCustomIcons.find(iconID);
+  if (it == mCustomIcons.end()) {
+    return std::nullopt;
+  }
+  return it->second;
+}
+
+// An icon as a data URI, for a key or the dial: a built-in one (from
+// AudioDevicesIcons/) recolored with `hexColor` - empty keeps its own white -
+// or a custom one (see CustomIcon) as it is, in its own colors, and with
+// `dim`, dimmed. Empty if there's no such icon, or it can't be read. Mirrors
+// iconImage() in the Node plugin's icon-image.ts.
+std::string AudioSwitcherStreamDeckPlugin::IconImage(
+  const std::string& iconID,
+  const std::string& hexColor,
+  const bool dim) {
+  std::string base64;
+  if (const auto custom = CustomIconFor(iconID)) {
+    base64 = custom->png;
+    if (dim && !base64.empty()) {
+      base64 = DimPngAsBase64(Base64Bytes(base64), DIMMED_OPACITY);
+    }
+  } else {
+    base64 = IconAsBase64(mIconsDirectory, iconID, hexColor);
+  }
+  return base64.empty() ? std::string {} : "data:image/png;base64," + base64;
+}
 
 void AudioSwitcherStreamDeckPlugin::DrawKey(const std::string& context) {
   std::scoped_lock lock(mButtonsMutex);
@@ -1063,24 +1182,28 @@ void AudioSwitcherStreamDeckPlugin::DrawKey(const std::string& context) {
   // The device's icon and the color the key doesn't override are the ones
   // picked for that device (see DeviceIcons.h) - until they are, the device's
   // default icon and the key's own color.
-  const auto choice = ChooseIcon(
-    DeviceIconFor(DeviceIconKey(entry.device)),
+  const auto choice = IconFor(
+    DeviceIconKey(entry.device),
     DefaultDeviceIcon(entry.device),
     settings.overrideDeviceIcons,
     settings.overrideDeviceColors,
     {entry.icon, entry.color});
   const auto iconID
     = choice.icon.empty() ? std::string {FALLBACK_ICON} : choice.icon;
-  const auto color = active >= 0 ? choice.color
-    : settings.iconDarkColor.empty() ? std::string {DEFAULT_OFF_COLOR}
-                                     : settings.iconDarkColor;
+  // A custom icon doesn't take the Off color: off, it's shown as it is when
+  // lit, dimmed.
+  const auto custom = CustomIconFor(iconID);
+  const auto dim = active < 0 && custom.has_value();
+  const auto color = active >= 0 || custom ? choice.color
+    : settings.iconDarkColor.empty()       ? std::string {DEFAULT_OFF_COLOR}
+                                           : settings.iconDarkColor;
 
   // Each device change notifies more than once, so only a change is sent.
-  auto drawn = iconID + "|" + color;
+  auto drawn = std::format("{}|{}|{}", iconID, color, dim);
   if (drawn == button.drawn) {
     return;
   }
-  const auto image = IconAsBase64(mIconsDirectory, iconID, color);
+  const auto image = IconImage(iconID, color, dim);
   if (image.empty()) {
     return;
   }
@@ -1088,16 +1211,6 @@ void AudioSwitcherStreamDeckPlugin::DrawKey(const std::string& context) {
   // For every state, since the key doesn't use them.
   mConnectionManager->SetImage(
     image, context, kESDSDKTarget_HardwareAndSoftware);
-}
-
-std::optional<DeviceIcon> AudioSwitcherStreamDeckPlugin::DeviceIconFor(
-  const std::string& key) {
-  std::scoped_lock lock(mDeviceIconsMutex);
-  const auto it = mDeviceIcons.find(key);
-  if (it == mDeviceIcons.end()) {
-    return std::nullopt;
-  }
-  return it->second;
 }
 
 std::string AudioSwitcherStreamDeckPlugin::SoundKeyImageFor(
@@ -1239,6 +1352,17 @@ void AudioSwitcherStreamDeckPlugin::SendToPlugin(
     return;
   }
 
+  // An image picked to add as a custom icon, which the panel can't read
+  // itself (see ReadIconFile).
+  if (event == "readIconFile") {
+    const auto path = EPLJSONUtils::GetStringByName(inPayload, "path");
+    auto payload = ReadIconFile(path);
+    payload["event"] = event;
+    payload["path"] = path;
+    mConnectionManager->SendToPropertyInspector(inAction, inContext, payload);
+    return;
+  }
+
   if (event == "openSoundControlPanel" || event == "openSoundSettings") {
     OpenSoundWindow(event == "openSoundSettings", [event] {
       ESDLog("Couldn't open the window for {}", event);
@@ -1262,36 +1386,38 @@ void AudioSwitcherStreamDeckPlugin::DeviceDidDisconnect(
 
 void AudioSwitcherStreamDeckPlugin::DidReceiveGlobalSettings(
   const json& inPayload) {
-  // The property inspector picks the device icons, and keeps them here.
-  auto icons = DeviceIconsFromGlobalSettings(
-    inPayload.contains("settings") ? inPayload.at("settings") : json {});
+  // The property inspector picks the device icons, and keeps them here - and
+  // the custom icons people add.
+  const auto& settings
+    = inPayload.contains("settings") ? inPayload.at("settings") : json {};
+  auto icons = DeviceIconsFromGlobalSettings(settings);
+  auto custom = CustomIconsFromGlobalSettings(settings);
   {
     std::scoped_lock lock(mDeviceIconsMutex);
     // It keeps its own options here too, such as "Show help text" - nothing
     // to redraw for those.
-    if (icons == mDeviceIcons) {
+    if (icons == mDeviceIcons && custom == mCustomIcons) {
       return;
     }
     mDeviceIcons = std::move(icons);
+    mCustomIcons = std::move(custom);
   }
+  // Every key and dial, since one with icons of its own can show a custom
+  // icon too. DrawKey() only sends an image that's changed.
   {
     std::scoped_lock lock(mButtonsMutex);
     for (const auto& [context, button]: mButtons) {
-      if (
-        !button.settings.overrideDeviceIcons
-        || !button.settings.overrideDeviceColors) {
-        DrawKey(context);
-      }
+      DrawKey(context);
     }
   }
   std::scoped_lock lock(mDialsMutex);
   for (auto& [context, dial]: mDials) {
-    if (
-      !dial.settings.overrideDeviceIcons
-      || !dial.settings.overrideDeviceColors) {
-      UpdateDialIcon(dial);
-      RenderDial(dial);
+    // The icons of the devices being picked from, too.
+    if (dial.selection) {
+      dial.selection->icons.clear();
     }
+    UpdateDialIcon(dial);
+    RenderDial(dial);
   }
 }
 
@@ -1493,14 +1619,19 @@ std::string AudioSwitcherStreamDeckPlugin::DialIconFor(
   const std::string& deviceDefaultIcon) {
   // Its own icon and color, or - for each it doesn't override - the device's:
   // the ones picked for it, or until they are, its default icon and the dial's
-  // own color.
-  const auto choice = ChooseIcon(
-    DeviceIconFor(deviceIconKey),
+  // own color. A speaker for an output and a mic for an input if there's
+  // neither; recolored if a color's chosen (but a custom icon is always in its
+  // own colors).
+  const auto choice = IconFor(
+    deviceIconKey,
     deviceDefaultIcon,
     settings.overrideDeviceIcons,
     settings.overrideDeviceColors,
     {settings.icon, settings.iconColor});
-  return DialIcon(mIconsDirectory, settings.direction, choice);
+  const auto iconID = !choice.icon.empty() ? choice.icon
+    : settings.direction == AudioDeviceDirection::INPUT ? std::string {"mic"}
+                                                        : std::string {"speaker"};
+  return IconImage(iconID, choice.color, false);
 }
 
 void AudioSwitcherStreamDeckPlugin::UpdateDialIcon(Dial& dial) {

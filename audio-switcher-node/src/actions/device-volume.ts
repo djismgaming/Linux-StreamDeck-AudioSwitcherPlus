@@ -10,15 +10,14 @@ import streamDeck, {
 	WillAppearEvent,
 	WillDisappearEvent
 } from "@elgato/streamdeck";
-import fs from "node:fs";
 import { audioDeviceService } from "../audio-device-service";
-import { iconFor, onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
+import { iconFor, onDeviceIconsChanged } from "../device-icons";
 import { fuzzifyInterface, isSameDevice } from "../device-match";
 import { IS_DEMO, PLUGIN_UUID, switchesLeft, useSwitch } from "../edition";
-import { findIconFile } from "../icon-registry";
+import { iconImage } from "../icon-image";
 import { iconStrip, SLIDE_FRAME_MS, SLIDE_MS, slideAfterTurn, slideOffset, STRIP_ICON_SIZE, type Slide } from "../icon-strip";
 import { handlePropertyInspectorMessage, type PropertyInspectorMessage } from "../pi-bridge";
-import { recolorPngToDataUri, shrinkPngDataUri } from "../png-recolor";
+import { shrinkPngDataUri } from "../png-recolor";
 import type { AudioDeviceInfo, AudioDeviceRole, AudioSnapshot, DialSettings, VolumeState } from "../types";
 
 const DEFAULT_VOLUME_STEP = 5;
@@ -89,19 +88,12 @@ function volumeStep(settings: DialSettings): number {
 
 /**
  * The dial's icon: its own, or - for the icon and the color it doesn't override - the ones picked for its device, once
- * they are. Recolored if a color's chosen; a speaker for outputs and a mic for inputs if no icon is picked.
+ * they are. Recolored if a color's chosen (but a custom icon is always in its own colors); a speaker for outputs and
+ * a mic for inputs if no icon is picked.
  */
 function dialIcon(settings: DialSettings, device: AudioDeviceInfo | undefined): string | undefined {
 	const { icon, color } = iconFor(settings, device, { icon: settings.icon, color: settings.iconColor });
-	const iconId = icon || (dialDirection(settings) === "input" ? "mic" : "speaker");
-	const file = findIconFile(iconId);
-	if (!file) return undefined;
-	try {
-		return recolorPngToDataUri(fs.readFileSync(file), color);
-	} catch (error) {
-		streamDeck.logger.error(`Failed to read icon file for "${iconId}"`, error);
-		return undefined;
-	}
+	return iconImage(icon || (dialDirection(settings) === "input" ? "mic" : "speaker"), color);
 }
 
 /** The device's name as the title shows it - without the "2- " Windows puts in front of a renumbered device. */
@@ -137,10 +129,12 @@ export class DeviceVolumeAction extends SingletonAction<DialSettings> {
 
 	constructor() {
 		super();
-		// Redraws each dial showing its device's icon or color when one's picked in the property inspector.
+		// Redraws the dials when an icon or color is picked for a device in the property inspector, or a custom icon is
+		// added, changed or removed - which a dial with an icon of its own can use too - along with the icons of the
+		// devices being picked from.
 		onDeviceIconsChanged(() => {
 			for (const dial of this.dials.values()) {
-				if (!usesDeviceIcons(dial.settings)) continue;
+				dial.selecting?.icons.clear();
 				this.updateIcon(dial);
 				this.renderDial(dial);
 			}

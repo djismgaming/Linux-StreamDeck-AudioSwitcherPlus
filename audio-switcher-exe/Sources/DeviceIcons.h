@@ -20,7 +20,8 @@ using namespace FredEmmott::Audio;
 // under "deviceIcons" by DeviceIconKey(). Mirrors DeviceIcon in the Node
 // plugin's types.ts.
 struct DeviceIcon {
-  // As for a key's icon; empty if none's picked.
+  // As for a key's icon - a built-in icon's ID, or a custom icon's (see
+  // CustomIcon); empty if none's picked.
   std::string icon;
   // "#RRGGBB", or empty to use the icon file's original color; unset if none's
   // picked.
@@ -30,6 +31,18 @@ struct DeviceIcon {
 };
 
 using DeviceIcons = std::map<std::string, DeviceIcon>;
+
+// An icon someone added themselves, kept in the plugin's global settings under
+// "customIcons" by its ID ("custom-..."): its PNG (base64, without the "data:"
+// prefix), always shown in its own colors. Mirrors CustomIcon in the Node
+// plugin's types.ts and customIcons() in the property inspector.
+struct CustomIcon {
+  std::string png;
+
+  bool operator==(const CustomIcon&) const = default;
+};
+
+using CustomIcons = std::map<std::string, CustomIcon>;
 
 // The icon and color a key or dial shows for a device.
 struct IconChoice {
@@ -50,9 +63,10 @@ std::string DefaultDeviceIcon(const AudioDeviceInfo& device);
 
 // Its own icon and color, or - for each it doesn't override - the ones picked
 // for the device. Until an icon is, the device's default (`deviceDefault`, see
-// DefaultDeviceIcon()); until a color is, still its own. Mirrors iconFor() in
-// the Node plugin's device-icons.ts and iconChoice() in the property
-// inspector.
+// DefaultDeviceIcon()); until a color is, still its own. (Custom icons that
+// have been removed are left out of `picked` and `own` beforehand - see
+// IconExists().) Mirrors iconFor() in the Node plugin's device-icons.ts and
+// iconChoice() in the property inspector.
 IconChoice ChooseIcon(
   const std::optional<DeviceIcon>& picked,
   const std::string& deviceDefault,
@@ -68,3 +82,11 @@ std::string DeviceIconKey(const AudioDeviceInfo& device);
 
 // The device icons in the plugin's global settings.
 DeviceIcons DeviceIconsFromGlobalSettings(const nlohmann::json& settings);
+
+// The custom icons in the plugin's global settings.
+CustomIcons CustomIconsFromGlobalSettings(const nlohmann::json& settings);
+
+// Whether there's an icon by this ID: any built-in one, or a custom one that
+// hasn't been removed. Mirrors iconExists() in the Node plugin's
+// device-icons.ts and in the property inspector.
+bool IconExists(const std::string& id, const CustomIcons& custom);

@@ -19,9 +19,9 @@ A device's default icon is worked out the same way in all three: `defaultDeviceI
 | Matching | Fuzzy · Exact | Fuzzy | `matchStrategy`: `"Fuzzy"` or `"ID"` |
 | Devices | One or more, added with "+ Add device", moved up or down, or removed | One device | `devices`: a list of entries |
 | Device (each entry; in Both, an Output and an Input) | The devices Windows lists in that direction: connected ones, plus unplugged ones while "Hide disabled and unplugged devices" is off | A new key: the first one listed. An added device: the first one the key doesn't have yet | `devices[].device` and `devices[].label`; in Both also `devices[].input` and `devices[].inputLabel` |
-| Icon (each entry) | The icons in [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/): Earbuds · Headphones · Mic · Speaker (no Mic for outputs, no Speaker for inputs) | The device's default icon (see below) | The device's, in the global `deviceIcons`; or with "Override this button device icons" ticked, the key's own `devices[].icon` |
-| Color (each entry) | Any color · Reset | The icon's own (white) | The device's, in the global `deviceIcons`; or with "Override this button colors" ticked, the key's own `devices[].color` (`"#RRGGBB"`, empty for the icon's own) |
-| Off color | Any color · Reset | Grey (`#606060`) | `iconDarkColor` (`"#RRGGBB"`, empty for grey) |
+| Icon (each entry) | The icons in [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/): Earbuds · Headphones · Mic · Speaker (no Mic for outputs, no Speaker for inputs), then any custom icons, and + to add one (see below) | The device's default icon (see below) | The device's, in the global `deviceIcons`; or with "Override this button device icons" ticked, the key's own `devices[].icon` |
+| On color (each entry; not shown for a custom icon, which keeps its own colors) | Any color · Reset | The icon's own (white) | The device's, in the global `deviceIcons`; or with "Override this button colors" ticked, the key's own `devices[].color` (`"#RRGGBB"`, empty for the icon's own) |
+| Off color (beside the first device's On color; not shown while the first device has a custom icon) | Any color · Reset | Grey (`#606060`) | `iconDarkColor` (`"#RRGGBB"`, empty for grey) |
 | Override this button device icons | On · Off | Off | `overrideDeviceIcons` |
 | Override this button colors | On · Off | Off | `overrideDeviceColors` |
 | Hide disabled and unplugged devices | On · Off | On | `hideUnavailable` |
@@ -29,6 +29,7 @@ A device's default icon is worked out the same way in all three: `defaultDeviceI
 
 - **Default icon:** for an output, Headphones if its name says "Headphones" or "Headset", Earbuds if it says "EarBuds" or "Earphones", otherwise Speaker. For an input, Mic. The device type is checked before the device name.
 - **Fallback icon:** with "Override this button device icons" ticked but no icon picked, the key shows Headphones.
+- **Custom icons:** + in any icon picker adds an image as an icon, for every key and dial to pick from; ✕ on one removes it. A device whose icon is removed goes back to its default. A custom icon is always shown in its own colors, never recolored. With none of its devices active, a key shows its first device's icon in its Off color - or, for a custom icon, the icon as it is when lit, dimmed.
 - **Upgraded keys:** keys made with "Set Audio Device" or "Toggle Audio Device" (1.1.0 and earlier) keep their device, or both of Toggle's, and their Off color. Each override box starts ticked if the key had an icon (or a color) of its own. A converted Toggle key with its own icons, but none picked for its second device, gets the Speaker icon there, as before. See `settings-migration.ts`, `SettingsMigration.cpp` and `settings-migration.js`.
 - **Demo:** each key switches devices 10 times (`DEMO_SWITCHES_PER_KEY`, counted in `demoSwitchesUsed`). This is a fixed limit, not a setting.
 
@@ -42,8 +43,8 @@ A device's default icon is worked out the same way in all three: `defaultDeviceI
 | Step | 1–10%, in steps of 1 | 5% | `volumeStep` |
 | Ignore | The connected devices in the dial's direction, plus unplugged ones while "Hide disabled and unplugged devices" is off, added one at a time; ✕ takes one off | None | `ignoredDevices`: a list of devices |
 | Icon for | The connected devices in the dial's direction, plus unplugged ones while "Hide disabled and unplugged devices" is off, but none it ignores | The device the dial follows now, marked "(current)" (or, if that's ignored, the first listed) | Not saved (it only picks which device's icon the panel edits) |
-| Icon | The icons in [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/): Earbuds · Headphones · Mic · Speaker | The default icon of the device it follows, as for keys | The device's, in the global `deviceIcons`; or with "Override this dial device icons" ticked, the dial's own `icon` |
-| Color | Any color · Reset | The icon's own (white) | The device's, in the global `deviceIcons`; or with "Override this dial colors" ticked, the dial's own `iconColor` |
+| Icon | The icons in [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/): Earbuds · Headphones · Mic · Speaker, then any custom icons, and + to add one, as for keys | The default icon of the device it follows, as for keys | The device's, in the global `deviceIcons`; or with "Override this dial device icons" ticked, the dial's own `icon` |
+| Color (not shown for a custom icon, which keeps its own colors) | Any color · Reset | The icon's own (white) | The device's, in the global `deviceIcons`; or with "Override this dial colors" ticked, the dial's own `iconColor` |
 | Override this dial device icons | On · Off | Off | `overrideDeviceIcons` |
 | Override this dial colors | On · Off | Off | `overrideDeviceColors` |
 | Hide disabled and unplugged devices | On · Off | On | `hideUnavailable` (read by the property inspector only, for its Ignore and Icon for lists) |
@@ -60,6 +61,7 @@ These are shared by every key and dial, and saved in the plugin's global setting
 | Show help text | On · Off | Off | `showHelp` |
 | Device details (expandable section) | Open · Closed | Closed | `deviceDetailsOpen` |
 | Device icons and colors | An icon and a color picked for each device, from any key or dial that doesn't override them | None picked: each device shows its default icon, in each key's or dial's own color | `deviceIcons`: one `{ icon, color }` per device, keyed `"direction\|device name\|device type"` without the "2- " of a renumbered device |
+| Custom icons | Images added with + in any icon picker, removed with ✕ | None | `customIcons`: one `{ name, png }` per icon, keyed by an ID starting `"custom-"` - the image fitted into a 144-pixel square, as a PNG in base64 |
 
 ## Sound Control Panel and Sound Settings keys
 

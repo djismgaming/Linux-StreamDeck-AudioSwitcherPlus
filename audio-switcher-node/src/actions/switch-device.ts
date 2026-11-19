@@ -9,7 +9,7 @@ import streamDeck, {
 } from "@elgato/streamdeck";
 import { forgetDrawn } from "../apply-icon";
 import { audioDeviceService } from "../audio-device-service";
-import { onDeviceIconsChanged, usesDeviceIcons } from "../device-icons";
+import { onDeviceIconsChanged } from "../device-icons";
 import { migrateSettings } from "../settings-migration";
 import { PLUGIN_UUID } from "../edition";
 import { handlePropertyInspectorMessage, type PropertyInspectorMessage } from "../pi-bridge";
@@ -31,11 +31,13 @@ class DeviceKeyAction extends SingletonAction<ButtonSettings> {
 
 	constructor(private readonly savedBySet: boolean) {
 		super();
-		// Redraws each key showing its devices' icons or colors when one's picked in the property inspector.
+		// Redraws the keys when an icon or color is picked for a device in the property inspector, or a custom icon is
+		// added, changed or removed - which a key showing icons of its own can use too. drawKey() only sends an image
+		// that's changed.
 		onDeviceIconsChanged(() => {
 			for (const action of this.actions) {
 				const settings = this.settings.get(action.id);
-				if (action.isKey() && settings && usesDeviceIcons(settings)) updateState(action, settings, audioDeviceService.getSnapshot());
+				if (action.isKey() && settings) updateState(action, settings, audioDeviceService.getSnapshot());
 			}
 		});
 	}

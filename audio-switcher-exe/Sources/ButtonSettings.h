@@ -36,9 +36,10 @@ struct DeviceEntry {
   // Windows doesn't.
   std::string label;
   std::string inputLabel;
-  // The key's own icon - the lowercase ID of an icon in AudioDevicesIcons/,
-  // or empty for none - and its color, "#RRGGBB" or empty to keep the icon
-  // file's own. See overrideDeviceIcons.
+  // The key's own icon - the lowercase ID of an icon in AudioDevicesIcons/, a
+  // custom icon's ID ("custom-...", see CustomIcon), or empty for none - and
+  // its color, "#RRGGBB" or empty to keep the icon file's own. See
+  // overrideDeviceIcons.
   std::string icon;
   std::string color;
 };

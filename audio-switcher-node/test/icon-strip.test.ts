@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PNG } from "pngjs";
 import { iconStrip, SLIDE_MS, slideAfterTurn, slideOffset } from "../src/icon-strip.ts";
-import { shrinkPngDataUri } from "../src/png-recolor.ts";
+import { dimPngToDataUri, shrinkPngDataUri } from "../src/png-recolor.ts";
 
 // The strip's images, as [icon, x, y, size, opacity].
 function images(strip: string | undefined): [string, number, number, number, number][] {
@@ -99,6 +99,12 @@ test("shrinking averages the pixels each one covers, weighted by alpha", () => {
 	// Half covered: half as opaque, still red.
 	const edge = readPng(shrinkPngDataUri(pngDataUri(4, 4, (x) => (x < 1 ? [255, 0, 0, 255] : [0, 255, 0, 0])), 2));
 	assert.deepEqual([...edge.data.subarray(0, 4)], [255, 0, 0, 128]);
+});
+
+test("dimming keeps each pixel's color and scales its opacity", () => {
+	const source = pngDataUri(2, 1, (x) => (x === 0 ? [255, 136, 0, 255] : [10, 20, 30, 100]));
+	const dimmed = readPng(dimPngToDataUri(Buffer.from(source.slice("data:image/png;base64,".length), "base64"), 0.4));
+	assert.deepEqual([...dimmed.data], [255, 136, 0, 102, 10, 20, 30, 40]);
 });
 
 test("shrinking keeps the image's shape, and leaves one already small enough, or not a PNG, as it is", () => {

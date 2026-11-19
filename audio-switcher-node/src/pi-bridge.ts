@@ -1,6 +1,7 @@
 import streamDeck from "@elgato/streamdeck";
 import { audioDeviceService } from "./audio-device-service";
 import { getVolatileDeviceId } from "./device-match";
+import { readIconFile } from "./icon-file";
 import { listIconSets } from "./icon-registry";
 import { openSoundControlPanel, openSoundSettings, soundKeyImage } from "./sound-windows";
 import type { AudioDeviceDirection, AudioDeviceInfo, DeviceMatchStrategy } from "./types";
@@ -12,10 +13,12 @@ export type PropertyInspectorMessage = {
 	// it's picked from.
 	matchStrategy?: DeviceMatchStrategy;
 	slots?: Record<string, { device?: AudioDeviceInfo | string; direction?: AudioDeviceDirection }>;
+	// "readIconFile": the image file to read, to add as a custom icon.
+	path?: string;
 };
 
 /**
- * Handles the property inspector's "getDeviceList"/"resolveDevices"/"getIconList"/"getSoundIcons" requests, and its
+ * Handles the property inspector's "getDeviceList"/"resolveDevices"/"getIconList"/"getSoundIcons"/"readIconFile" requests, and its
  * buttons that open Windows' sound settings - ported from SendToPlugin()
  * in AudioSwitcherStreamDeckPlugin.cpp. Only one property inspector is ever visible at a time, so
  * `streamDeck.ui.sendToPropertyInspector` (unscoped) reaches the right one regardless of which action
@@ -67,6 +70,12 @@ export async function handlePropertyInspectorMessage(message: PropertyInspectorM
 	if (event === "getSoundIcons") {
 		const [soundControlPanel, soundSettings] = await Promise.all([soundKeyImage(false), soundKeyImage(true)]);
 		await streamDeck.ui.sendToPropertyInspector({ event, soundControlPanel, soundSettings });
+		return;
+	}
+
+	// An image picked to add as a custom icon, which the panel can't read itself (see readIconFile).
+	if (event === "readIconFile") {
+		await streamDeck.ui.sendToPropertyInspector({ event, path: message?.path, ...(await readIconFile(message?.path)) });
 		return;
 	}
 

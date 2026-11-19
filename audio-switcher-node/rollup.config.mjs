@@ -46,14 +46,15 @@ export default function config(commandLineArgs) {
 				},
 			},
 			{
-				// The plugin version lives once in ../shared/VERSION (also read by the C++ plugin's CMake), with
-				// the CI run number as the fourth component, as there. manifest.json is hand-edited source, so
-				// it's only rewritten when the version actually differs, keeping its existing line endings.
+				// The plugin version lives once in ../shared/VERSION (major.minor.patch, also read by the C++
+				// plugin's CMake). Stream Deck's manifest needs a fourth component, which is always 0, as there, so
+				// every build of a version - local or CI - is numbered the same. manifest.json is hand-edited
+				// source, so it's only rewritten when the version actually differs, keeping its existing line endings.
 				name: "stamp-manifest-version",
 				buildStart() {
 					const versionFile = path.join("..", "shared", "VERSION");
 					this.addWatchFile(versionFile);
-					const version = `${fs.readFileSync(versionFile, "utf8").trim()}.${process.env.GITHUB_RUN_NUMBER ?? 0}`;
+					const version = `${fs.readFileSync(versionFile, "utf8").trim()}.0`;
 
 					const manifestPath = path.join(fullSdPlugin, "manifest.json");
 					const text = fs.readFileSync(manifestPath, "utf8");

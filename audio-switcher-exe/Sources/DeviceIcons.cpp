@@ -47,6 +47,28 @@ DeviceIcons DeviceIconsFromGlobalSettings(const nlohmann::json& settings) {
   return icons;
 }
 
+CustomIcons CustomIconsFromGlobalSettings(const nlohmann::json& settings) {
+  CustomIcons icons;
+  if (
+    !settings.is_object() || !settings.contains("customIcons")
+    || !settings.at("customIcons").is_object()) {
+    return icons;
+  }
+  for (const auto& [id, entry]: settings.at("customIcons").items()) {
+    if (
+      !id.starts_with("custom-") || !entry.is_object()
+      || !entry.contains("png") || !entry.at("png").is_string()) {
+      continue;
+    }
+    icons.emplace(id, CustomIcon {entry.at("png").get<std::string>()});
+  }
+  return icons;
+}
+
+bool IconExists(const std::string& id, const CustomIcons& custom) {
+  return !id.empty() && (!id.starts_with("custom-") || custom.contains(id));
+}
+
 std::string DefaultDeviceIcon(const AudioDeviceInfo& device) {
   if (device.interfaceName.empty() && device.endpointName.empty()) {
     return {};

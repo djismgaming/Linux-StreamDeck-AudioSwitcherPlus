@@ -115,10 +115,12 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
   // The Sound control panel and Settings keys' images, from the same place.
   std::string mSettingsIconsDirectory;
 
-  // The icons picked for devices, from the global settings. Read by keys and
-  // dials alike, so only ever taken last, and briefly.
+  // The icons picked for devices, and the custom icons, from the global
+  // settings. Read by keys and dials alike, so only ever taken last, and
+  // briefly.
   std::mutex mDeviceIconsMutex;
   DeviceIcons mDeviceIcons;
+  CustomIcons mCustomIcons;
 
   // A device's volume control, and the callback registered with it for
   // changes to its volume or mute.
@@ -176,7 +178,19 @@ class AudioSwitcherStreamDeckPlugin : public ESDBasePlugin {
     const std::string& activeAudioDeviceID);
   void FillButtonDeviceInfo(const std::string& context);
   void DrawKey(const std::string& context);
-  std::optional<DeviceIcon> DeviceIconFor(const std::string& key);
+  // A key's or dial's icon and color for a device - see ChooseIcon()
+  // - leaving out custom icons that have been removed.
+  IconChoice IconFor(
+    const std::string& deviceIconKey,
+    const std::string& deviceDefault,
+    bool overrideIcon,
+    bool overrideColor,
+    IconChoice own);
+  std::optional<CustomIcon> CustomIconFor(const std::string& iconID);
+  std::string IconImage(
+    const std::string& iconID,
+    const std::string& hexColor,
+    bool dim);
   std::string SoundKeyImageFor(bool withGear);
   void ApplySoundKeyIcon(const std::string& action, const std::string& context);
 

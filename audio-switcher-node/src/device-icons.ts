@@ -1,15 +1,28 @@
 import streamDeck from "@elgato/streamdeck";
 import { defaultDeviceIcon, deviceIconKey } from "./device-match";
-import type { AudioDeviceInfo, DeviceIcon } from "./types";
+import type { AudioDeviceInfo, CustomIcon, DeviceIcon } from "./types";
 
 type GlobalSettings = {
 	deviceIcons?: Record<string, DeviceIcon>;
+	customIcons?: Record<string, CustomIcon>;
 };
 
-// The icons and colors picked for devices, as last read from the global settings - the property inspector writes
-// them there.
+// The icons and colors picked for devices, and the icons people have added themselves, as last read from the global
+// settings - the property inspector writes them there.
 let deviceIcons: Record<string, DeviceIcon> = {};
+let customIcons: Record<string, CustomIcon> = {};
 const listeners = new Set<() => void>();
+
+/** A custom icon by its ID ("custom-..."), unless there's none - such as one that's been removed. */
+export function customIcon(id: string | undefined): CustomIcon | undefined {
+	const icon = id?.startsWith("custom-") ? customIcons[id] : undefined;
+	return icon && typeof icon === "object" && typeof icon.png === "string" ? icon : undefined;
+}
+
+/** Whether there's an icon by this ID: any built-in one, or a custom one that hasn't been removed. */
+export function iconExists(id: string | undefined): id is string {
+	return !!id && (!id.startsWith("custom-") || !!customIcon(id));
+}
 
 type IconSettings = { overrideDeviceIcons?: boolean; overrideDeviceColors?: boolean };
 
@@ -28,36 +41,36 @@ export function overridesDeviceColors(settings: IconSettings): boolean {
 	return settings.overrideDeviceColors === true;
 }
 
-/** Whether a key or dial shows anything picked for its devices - and so is redrawn when that changes. */
-export function usesDeviceIcons(settings: IconSettings): boolean {
-	return !overridesDeviceIcons(settings) || !overridesDeviceColors(settings);
-}
-
 /**
  * The icon and color a key or dial shows for a device: its own, or - for each it doesn't override - the one picked for
  * the device. Until an icon is, the device's default (see defaultDeviceIcon()), shared by every key and dial; until a
- * color is, still its own. Mirrors ChooseIcon() in DeviceIcons.cpp and iconChoice() in the property inspector.
+ * color is, still its own. A custom icon that's been removed counts as none. Mirrors ChooseIcon() in DeviceIcons.cpp
+ * and iconChoice() in the property inspector.
  */
 export function iconFor(settings: IconSettings, device: AudioDeviceInfo | undefined, own: DeviceIcon): DeviceIcon {
 	const key = device ? deviceIconKey(device) : "";
 	const picked = key ? deviceIcons[key] : undefined;
+	const pickedIcon = iconExists(picked?.icon) ? picked?.icon : undefined;
+	const ownIcon = iconExists(own.icon) ? own.icon : undefined;
 	return {
-		icon: overridesDeviceIcons(settings) ? own.icon : picked?.icon || (device && defaultDeviceIcon(device)) || own.icon,
+		icon: overridesDeviceIcons(settings) ? ownIcon : pickedIcon || (device && defaultDeviceIcon(device)) || ownIcon,
 		// An empty color is picked too: the icon's own, rather than each key's.
 		color: overridesDeviceColors(settings) || typeof picked?.color !== "string" ? own.color : picked.color
 	};
 }
 
-/** Calls `listener` whenever an icon or color is picked for a device. */
+/** Calls `listener` whenever an icon or color is picked for a device, or a custom icon is added, changed or removed. */
 export function onDeviceIconsChanged(listener: () => void): void {
 	listeners.add(listener);
 }
 
 function receivedGlobalSettings(settings: GlobalSettings): void {
 	const icons = settings.deviceIcons && typeof settings.deviceIcons === "object" ? settings.deviceIcons : {};
+	const custom = settings.customIcons && typeof settings.customIcons === "object" ? settings.customIcons : {};
 	// The property inspector keeps its own options here too, such as "Show help text" - nothing to redraw for those.
-	if (JSON.stringify(icons) === JSON.stringify(deviceIcons)) return;
+	if (JSON.stringify(icons) === JSON.stringify(deviceIcons) && JSON.stringify(custom) === JSON.stringify(customIcons)) return;
 	deviceIcons = icons;
+	customIcons = custom;
 	for (const listener of listeners) listener();
 }
 

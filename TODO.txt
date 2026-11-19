@@ -26,6 +26,8 @@ Switch Audio Device
 [ ] A new key starts with one device, already picked.
 [ ] "+ Add device" adds one, starting on a device the key doesn't have yet. Move up, move down and remove
     work, and presses follow the new order.
+[ ] "+ Add device" sits under a dividing line, at the section's left edge. Each device's color is "On color", and
+    the key's "Off color" is beside the first device's (it moves with whichever device is first). Both still save.
 [ ] One device: a press switches to it. Pressing again while it's active does nothing (no alert).
 [ ] Two devices: each press flips to the other.
 [ ] Three or more: each press goes to the next one down, wrapping from the last back to the first.
@@ -87,6 +89,23 @@ Device icons and colors
 [ ] Resetting a device's color gives the icon's own color.
 [ ] A device Windows renumbers ("2- ...") keeps its icon.
 
+Custom icons
+[ ] The + at the end of an icon picker opens a file dialog (check this first: it's the one part a browser test
+    can't show works inside Stream Deck). Picking a PNG, a JPEG and an SVG each adds it as a tile, picked for
+    that device, and it shows on the key and the dial.
+[ ] A custom icon keeps its own colors - a photo, a multi-color logo and a one-color icon alike - on the key, the
+    dial and in the picker. There's no On color (the dial's Color) or Recolor box while one's picked; picking a
+    built-in icon brings the color back.
+[ ] Off: with none of the key's devices active, a first device with a custom icon shows it dimmed, never in the
+    Off color - and the first device's On color row, with the Off color beside it, is hidden while it has a custom
+    icon. Picking a built-in icon for it brings the row back.
+[ ] A custom icon added in an earlier test build with Recolor ticked now shows in its own colors.
+[ ] The custom icons show in every key's and the dial's picker, and on the dial's picking screen.
+[ ] ✕ on a custom icon removes it everywhere; a device it was picked for goes back to its default icon, on every
+    key and dial.
+[ ] With "Override this button device icons" ticked, a custom icon is the key's own.
+[ ] After restarting Stream Deck, custom icons and the keys showing them are all still there.
+
 Still working from 1.1.0 (quick pass)
 [ ] The Sound Control Panel and Sound Settings keys open their windows and show Windows' Sound icon.
 [ ] The buttons in the key's settings that open both windows work.
@@ -102,16 +121,20 @@ Next release - before publishing
 --------------------------------
 
 [x] Bump shared/VERSION (1.1.0 -> 1.2.0).
-[ ] Rebuild (build-all.ps1), so the three packages in marketplace/ carry 1.2.0 - they're still 1.1.0 until then.
+[x] Rebuild (build-all.ps1), so the three packages in marketplace/ carry 1.2.0. (Rebuild again if anything
+    else changes before release.)
 [x] Add a 1.2.0 section to the CHANGELOG.md in marketplace/full, demo and exe.
 [x] Update both description.txt files for Switch Audio Device, the dial and device icons (1,469 and 1,473
     characters of the 1,500 allowed; 1,493 and 1,497 if each line break counted as two).
 [ ] In Maker Console, for both listings: upload the 1.2.0 package, paste its CHANGELOG.md bullets into the
     release notes, and paste the new description.txt.
 [ ] Upload the gallery in Maker Console, for both listings (marketplace/full and demo): it's re-rendered for
-    1.2.0 - Switch Audio Device in place of Set and Toggle, device icons, the dial's ignore list, the dial's
-    icons sliding in slide 7's video, and in the demo "10 switches per key or dial". The thumbnail and every
-    slide but the full listing's gallery-1.png changed, and all three videos; icon.png didn't. (Re-run
+    1.2.0 - Switch Audio Device in place of Set and Toggle, device icons and icons of your own, the dial's
+    ignore list, the dial's icons sliding in slide 7's video, and in the demo "10 switches per key or dial".
+    It's reordered too: Icons & colors is now slide 1 (its video shows an icon of your own being added, with
+    the + and a file dialog), and the old slides 1-4 are now 2-5. So the videos are gallery-1.mp4,
+    gallery-4.mp4 and gallery-7.mp4 now (gallery-3.mp4 and gallery-5.mp4 are gone): replace the whole gallery,
+    in order, rather than single slides. The thumbnail and icon.png are as before. (Re-run
     media-generator/render.ps1 if the panel, icons or demo limits change again.)
 [x] The "WIP fix for fuzzy logic" stash is ported into this release (commit b87ae61) and dropped.
 [ ] Push, then push a 1.2.0 tag - CI drafts the GitHub release. Attach the exe package to it.
@@ -120,23 +143,9 @@ Next release - before publishing
 Features
 --------
 
-[ ] User custom icons - let people use their own image as an icon, from a "Custom..." tile next to the
-    built-in icons in the picker. The property inspector would resize the chosen image (e.g. to 144x144)
-    and save it as a PNG data URI, so it keeps working if the original file moves. Things to decide first:
-    - Where it's kept. Icons now belong to devices by default (in the global settings, under
-      "deviceIcons"), so a custom one would usually be picked for a device and shown on every key and dial
-      showing it; with "Override this button device icons" ticked, it's the key's own, kept with that
-      device in the key's "devices" list. Keep the images small, since the global settings hold them all.
-    - How it's colored. Built-in icons are white silhouettes recolored at runtime; recoloring a full-color
-      image turns it into a flat silhouette. Probably: a custom image keeps its own colors, and the color
-      picker is hidden or ignored for it.
-    - How it shows "inactive". The key's grey Off color would turn a photo into a grey square, so dimming it
-      (lower opacity, or desaturated) may suit better. The dial already dims its icon while muted.
-    - Both plugins draw keys from icon IDs (iconFor() in device-icons.ts, ChooseIcon() in DeviceIcons.cpp),
-      so a custom image needs its own path there, and on the dial and its picking screen.
-    Note Stream Deck's own "Set from File" on the key already works today (a user-chosen image takes
-    priority over the plugin's setImage), but it's per key, ignores which device is active, and can't be
-    recolored or dimmed - so this is about icons that follow the device. (Both versions.)
+[x] User custom icons - the + in every icon picker adds an image (kept as a 144px PNG in the global settings,
+    under "customIcons"), always in its own colors; off, a custom icon is dimmed. See "Custom icons" in the
+    testing list above, and "Your own icons" in audio-switcher-exe/README.md. (Both versions.)
 
 
 Decisions to make

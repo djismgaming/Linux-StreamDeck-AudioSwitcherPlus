@@ -47,6 +47,12 @@
     .entry-tools { display: flex; gap: 3px; }
     .entry-tools button { padding: 0 6px; font-size: 7.5pt; line-height: 15px; }
     .entry-tools button:disabled { opacity: .35; cursor: default; background: #4a4a4a; }
+    /* The key's Off color, beside its first device's On color. */
+    .off-color { display: flex; align-items: center; gap: 6px; margin-left: 8px; }
+    .off-color > label { color: var(--muted); font-size: 8.5pt; white-space: nowrap; }
+    /* "+ Add device", under a line, at the section's left edge - as are the hints under it. */
+    .add-device { margin-bottom: 5px; }
+    .hint.add-device-hint { margin-left: 0; }
 
     select {
       background: var(--field); color: var(--fg); border: 1px solid #4a4a4a;
@@ -144,6 +150,20 @@
     .grid button:hover { background: #1c1c23; border-color: #4d4d5a; }
     .grid button.on { border-color: var(--accent); background: #1e2033; }
     .grid button img { width: 30px; height: 30px; display: block; object-fit: contain; }
+    /* A custom icon (see addCustomIcon) carries a ✕ in its corner to remove it, shown while it's pointed at; the last
+       tile, a +, adds one. */
+    .grid button.custom { position: relative; }
+    .grid button.custom .remove {
+      position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; border-radius: 3px;
+      display: none; align-items: center; justify-content: center;
+      background: #3a3a44; color: #e4e4e4; font-size: 8pt; line-height: 1;
+    }
+    .grid button.custom:hover .remove { display: flex; }
+    .grid button.custom .remove:hover { background: #8a3030; }
+    .grid button.add { color: var(--muted); font-size: 20pt; font-weight: 300; border-style: dashed; }
+    .grid button.add:hover { color: #e4e4e4; }
+    /* Why an image couldn't be added as a custom icon - shown whether or not help text is. */
+    .icon-problem { color: #e9a3a3; font-size: 8pt; margin: 3px 0 5px 90px; }
 
     /* Buttons that open Windows' own sound settings, each with its key's icon on a key-like plate. */
     /* The dial's ignored devices, one under another, each with a button that takes it off the list. */
@@ -175,6 +195,8 @@
 </head>
 
 <body>
+  <!-- Picks the image for a custom icon (see pickCustomIconFile). It stays in the page, outside anything that's redrawn. -->
+  <input type="file" id="customIconFile" class="hidden" accept="image/*" onchange="receivedCustomIconFile();" />
   <!-- The demo notes' alert icon, the same as Multi Volume Controller's. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="demoAlert" viewBox="0 0 16 16">
@@ -251,22 +273,20 @@
 
         <!-- Each of the key's devices - in Both, an output with its input - with its icon (see renderDeviceEntries). -->
         <div id="deviceEntries"></div>
-        <div class="row">
-          <label></label>
-          <div class="ctl"><button onclick="addDevice();">+ Add device</button></div>
+        <!-- The key's Off color, which renderDeviceEntries moves in beside its first device's On color. -->
+        <div class="hidden">
+          <span class="off-color" id="offColor">
+            <label for="iconDarkColor">Off color</label>
+            <input type="color" id="iconDarkColor" onchange="updateIconColor('iconDarkColor');" />
+            <button class="link" onclick="resetIconColor('iconDarkColor');">Reset</button>
+          </span>
         </div>
-        <div class="hint">With one device, the key switches to it. With two, each press switches to the other; with more, to the next one down, going round. A device with nothing plugged in is skipped. The key shows the active device - or, while none is, the first one, dimmed.</div>
-        <div class="hint">Leave a color untouched to keep the icon's own.</div>
+        <div class="group add-device"><button onclick="addDevice();">+ Add device</button></div>
+        <div class="hint add-device-hint">With one device, the key switches to it. With two, each press switches to the other; with more, to the next one down, going round. A device with nothing plugged in is skipped. The key shows the active device - or, while none is, the first one, dimmed.</div>
+        <div class="hint add-device-hint">Leave an On color untouched to keep the icon's own.</div>
+        <div class="hint add-device-hint" id="offColorHint">Off color, beside the first device's On color, is what the key dims that device's icon to while none of its devices is active. A custom icon is shown dimmed instead, so there's none to pick for one.</div>
 
         <div class="group">
-          <div class="row">
-            <label>Off color</label>
-            <div class="ctl">
-              <input type="color" id="iconDarkColor" onchange="updateIconColor('iconDarkColor');" />
-              <button class="link" onclick="resetIconColor('iconDarkColor');">Reset</button>
-            </div>
-          </div>
-          <div class="hint">What the key dims its icon to while none of its devices is active.</div>
           <div class="check">
             <input id="overrideDeviceIcons" type="checkbox" onchange="updateOverride(this, 'icon');" />
             <label for="overrideDeviceIcons">Override <b>this button</b> device icons</label>
@@ -343,7 +363,9 @@
             <label>Icon</label>
             <div class="ctl"><div class="grid" id="dialIconPicker"></div></div>
           </div>
-          <div class="row">
+          <!-- Why an image couldn't be added as a custom icon (see renderIconProblem). -->
+          <div class="icon-problem hidden" id="dialIconProblem"></div>
+          <div class="row" id="dialColorRow">
             <label>Color</label>
             <div class="ctl">
               <input type="color" id="iconColor" onchange="updateIconColor('iconColor');" />
@@ -487,8 +509,10 @@
       return (typeof device == 'object' && device) ? device.direction : undefined;
     }
 
-    // The key's devices as this panel shows them, each with its controls (see renderDeviceEntries).
-    var entryViews = [];
+    // The key's devices as this panel shows them, each with its controls (see renderDeviceEntries), and the key's Off
+    // color, moved in beside the first one's On color each time they're drawn.
+    var entryViews = [],
+      offColorControls;
 
     function el(tag, props, ...children) {
       const element = Object.assign(document.createElement(tag), props || {});
@@ -510,6 +534,8 @@
           device: el('select', { onchange: () => saveSettings(slotKey(index, 'device')) }),
           input: el('select', { onchange: () => saveSettings(slotKey(index, 'input')) }),
           picker: el('div', { className: 'grid' }),
+          // Why an image couldn't be added as a custom icon (see renderIconProblem).
+          problem: el('div', { className: 'icon-problem hidden' }),
           color: el('input', { type: 'color' }),
         };
         view.target = entryTarget(index, view);
@@ -527,8 +553,13 @@
         view.element.append(row(both ? 'Output' : 'Device', view.device));
         if (both) view.element.append(row('Input', view.input));
         view.element.append(row('Icon', view.picker));
-        view.element.append(row('Color', view.color,
-          el('button', { className: 'link', textContent: 'Reset', onclick: () => chooseIcon(view.target, 'color', '') })));
+        view.element.append(view.problem);
+        // Its color while it's active - and beside the first device's, the key's Off color, which that device's icon is
+        // dimmed to while none is. The row's hidden for a custom icon (see renderIconPicker), which neither applies to.
+        view.colorRow = row('On color', view.color,
+          el('button', { className: 'link', textContent: 'Reset', onclick: () => chooseIcon(view.target, 'color', '') }));
+        if (index === 0) view.colorRow.lastChild.append(offColorControls = offColorControls || document.getElementById('offColor'));
+        view.element.append(view.colorRow);
         return view;
       });
       document.getElementById('deviceEntries').replaceChildren(...entryViews.map(view => view.element));
@@ -833,10 +864,35 @@
       send("setGlobalSettings", globalSettings);
     }
 
-    // Whether a device has an icon (or color) picked. An empty color is picked too: the icon's own, rather than each
-    // key's.
+    // Whether a device has an icon (or color) picked - not a custom icon that's been removed since. An empty color is
+    // picked too: the icon's own, rather than each key's.
     function isPicked(entry, field) {
-      return field === 'icon' ? !!(entry && entry.icon) : typeof (entry && entry.color) == 'string';
+      return field === 'icon' ? !!(entry && iconExists(entry.icon)) : typeof (entry && entry.color) == 'string';
+    }
+
+    // Icons people add themselves (see addCustomIcon), kept in the global settings under "customIcons" by ID - each
+    // starting "custom-" - as { name, png }: a CUSTOM_ICON_SIZE pixel PNG (base64, no "data:" prefix), always shown in
+    // its own colors. Every icon picker lists them, after the built-in icons. Mirrors customIcon() in the Node plugin's
+    // device-icons.ts and CustomIcons in DeviceIcons.h.
+    const CUSTOM_ICON_SIZE = 144;
+
+    function customIcons() {
+      return globalSettings.customIcons && typeof globalSettings.customIcons == 'object' ? globalSettings.customIcons : {};
+    }
+
+    function customIcon(id) {
+      const icon = typeof id == 'string' && id.startsWith('custom-') ? customIcons()[id] : undefined;
+      return icon && typeof icon == 'object' && typeof icon.png == 'string' ? icon : undefined;
+    }
+
+    // Whether there's an icon by this ID: any built-in one, or a custom one that hasn't been removed.
+    function iconExists(id) {
+      return typeof id == 'string' && id !== '' && (!id.startsWith('custom-') || !!customIcon(id));
+    }
+
+    function iconSrc(id) {
+      const custom = customIcon(id);
+      return custom ? `data:image/png;base64,${custom.png}` : `../AudioDevicesIcons/${id}.png`;
     }
 
     function setupForIcons() {
@@ -875,34 +931,38 @@
       return 'speaker';
     }
 
-    // Each icon picker on this panel - one for each of a key's devices, or the dial's: where it and its color are, the
-    // device whose icon it shows unless the key or dial overrides it, how to read and keep the key's or dial's own
-    // icon and color, and the icon shown when none is picked.
+    // Each icon picker on this panel - one for each of a key's devices, or the dial's: where it, its color and its
+    // problem message (see renderIconProblem) are, the device whose icon it shows unless the key or dial overrides it, how to
+    // read and keep the key's or dial's own icon and color, and the icon shown when none is picked.
     function iconTargets() {
       if (!isVolumeAction) return entryViews.map(view => view.target);
       return [{ picker: document.getElementById('dialIconPicker'), colorInput: document.getElementById('iconColor'),
+        problem: document.getElementById('dialIconProblem'), colorRow: () => document.getElementById('dialColorRow'),
         device: iconDevice, own: field => settings[ICON_FIELDS[field].dialOwn],
         setOwn: (field, value) => { settings[ICON_FIELDS[field].dialOwn] = value; },
-        fallback: currentDirection() === 'input' ? 'mic' : 'speaker' }];
+        fallback: currentDirection() === 'input' ? 'mic' : 'speaker', index: 0 }];
     }
 
-    // The picker for a key's `index`th device, whose own icon and color are kept with it.
+    // The picker for a key's `index`th device, whose own icon and color are kept with it. (`index` is where each
+    // picker is in iconTargets().)
     function entryTarget(index, view) {
       const entry = () => settings.devices[index];
-      return { picker: view.picker, colorInput: view.color, device: () => entry().device,
-        own: field => entry()[field], setOwn: (field, value) => { entry()[field] = value; }, fallback: 'headphones' };
+      return { picker: view.picker, colorInput: view.color, problem: view.problem, colorRow: () => view.colorRow,
+        device: () => entry().device, own: field => entry()[field], setOwn: (field, value) => { entry()[field] = value; },
+        fallback: 'headphones', index };
     }
 
     // What a picker shows: the key's or dial's own icon and color, or - for each it doesn't override - its device's:
-    // the one picked for it, or until one is, the device's default icon and the key's or dial's own color. Mirrors
-    // iconFor() in device-icons.ts and ChooseIcon() in DeviceIcons.cpp.
+    // the one picked for it, or until one is, the device's default icon and the key's or dial's own color. A custom
+    // icon that's been removed counts as none. Mirrors iconFor() in device-icons.ts and ChooseIcon() in
+    // DeviceIcons.cpp.
     function iconChoice(target) {
       const device = target.device();
       const picked = deviceIcons()[deviceIconKey(device)];
       const choice = {};
       for (const field of Object.keys(ICON_FIELDS)) {
         const own = target.own(field);
-        if (overrides(field)) choice[field] = own;
+        if (overrides(field)) choice[field] = field === 'icon' && !iconExists(own) ? '' : own;
         else if (isPicked(picked, field)) choice[field] = picked[field];
         else choice[field] = (field === 'icon' && defaultDeviceIcon(device)) || own;
       }
@@ -939,23 +999,205 @@
 
       (availableIcons || []).forEach(icon => {
         if (icon.id === hiddenIconId) return;
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.className = icon.id === selectedIcon ? 'on' : '';
-        option.title = icon.label;
-        option.onclick = () => chooseIcon(target, 'icon', icon.id);
-        const img = document.createElement('img');
-        img.src = `../AudioDevicesIcons/${icon.id}.png`;
-        img.alt = icon.label;
-        option.appendChild(img);
-        picker.appendChild(option);
+        picker.appendChild(iconTile(icon.id, icon.label, icon.id === selectedIcon, () => chooseIcon(target, 'icon', icon.id)));
       });
+      // Then the custom icons, each removable, for either direction, and a + to add one.
+      for (const [id, icon] of Object.entries(customIcons())) {
+        if (!customIcon(id)) continue;
+        const tile = iconTile(id, icon.name || 'Custom icon', id === selectedIcon, () => chooseIcon(target, 'icon', id));
+        tile.classList.add('custom');
+        tile.append(el('span', { className: 'remove', textContent: '✕', title: 'Remove this icon',
+          onclick: event => { event.stopPropagation(); removeCustomIcon(id); } }));
+        picker.appendChild(tile);
+      }
+      picker.appendChild(el('button', { type: 'button', className: 'add', textContent: '+', title: 'Add an icon of your own',
+        onclick: () => pickCustomIconFile(target) }));
+      renderIconProblem(target);
+      // A custom icon keeps its own colors, so there's no color to pick while one's shown. (A key shows it dimmed while
+      // it's off, rather than in its Off color - see showOffColor.)
+      target.colorRow().classList.toggle('hidden', !!customIcon(selectedIcon));
+    }
+
+    // An icon picker's option: the icon on a key-like plate, ringed while it's the one picked.
+    function iconTile(id, label, selected, onclick) {
+      const tile = el('button', { type: 'button', className: selected ? 'on' : '', title: label, onclick });
+      tile.append(el('img', { src: iconSrc(id), alt: label }));
+      return tile;
+    }
+
+    // Under a picker: why the last image picked there couldn't be added as a custom icon, if it couldn't.
+    function renderIconProblem(target) {
+      const shown = customIconProblem && customIconProblem.index === target.index;
+      target.problem.textContent = shown ? customIconProblem.text : '';
+      target.problem.classList.toggle('hidden', !shown);
+    }
+
+    // The picker (by its place in iconTargets()) a custom icon's being added for, and why the last image picked there
+    // couldn't be - { index, text } - shown under it until another's picked.
+    var customIconTarget,
+      customIconProblem;
+
+    // Asks for an image to add as a custom icon, for `target` to show. The file input is in the page for good
+    // (#customIconFile): one made just for this, and never added to the page, can be thrown away while the file
+    // dialog's open, and then the file picked never arrives.
+    function pickCustomIconFile(target) {
+      const input = document.getElementById('customIconFile');
+      customIconTarget = target.index;
+      if (customIconProblem) {
+        customIconProblem = undefined;
+        renderAllIconPickers();
+      }
+      // Emptied, so that picking the same file again still counts as a change.
+      input.value = '';
+      input.click();
+    }
+
+    function receivedCustomIconFile() {
+      const input = document.getElementById('customIconFile');
+      const file = input.files && input.files[0];
+      // Looked up now, rather than kept from the click: the pickers may have been redrawn while the dialog was open.
+      const target = iconTargets()[customIconTarget];
+      if (file && target) addCustomIcon(file, target);
+    }
+
+    // Adds an image as a custom icon - fitted into a CUSTOM_ICON_SIZE pixel square, keeping its shape, and kept as a
+    // PNG so it doesn't depend on the file staying where it is - and picks it for `target`. It's shown in its own
+    // colors. If it can't be added, says why under the picker.
+    //
+    // Stream Deck's file dialog doesn't hand over a file the panel can read: the "file" it gives is named with the
+    // picked file's whole path, URL-encoded ("C%3A%2FUsers%2F..."), and reading it fails. So when it can't be read
+    // here, the plugin reads it from that path (see readIconFile) - a browser, testing the panel, gives a real file.
+    function addCustomIcon(file, target) {
+      const filePath = pickedFilePath(file);
+      const fileName = filePath ? filePath.split(/[\\/]/).pop() : file.name;
+      const fail = text => {
+        customIconProblem = { index: target.index, text };
+        renderAllIconPickers();
+      };
+      // Read whole, as a data: URL, rather than through a blob: URL - the image is drawn on a canvas and read back,
+      // which an image the panel counts as from elsewhere would stop.
+      const reader = new FileReader();
+      reader.onload = () => drawCustomIcon(reader.result, fileName, target, fail);
+      reader.onerror = () => {
+        if (!filePath) return fail(`Couldn't read "${fileName}".`);
+        readIconFile(filePath, reply => {
+          if (typeof reply.data == 'string') return drawCustomIcon(`data:${imageType(filePath)};base64,${reply.data}`, fileName, target, fail);
+          fail(`"${fileName}" ${ICON_FILE_PROBLEMS[reply.error] || ICON_FILE_PROBLEMS.unreadable}.`);
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Why the plugin couldn't read an image file (see readIconFile() in the Node plugin's icon-file.ts and
+    // ReadIconFile() in AudioSwitcherStreamDeckPlugin.cpp), after its name.
+    const ICON_FILE_PROBLEMS = {
+      missing: "couldn't be found", unreadable: "couldn't be read", tooLarge: 'is too big (over 10 MB)',
+      notImage: "isn't an image that can be opened here. Try a PNG, JPEG or SVG",
+    };
+
+    // The path of a file picked in Stream Deck (see addCustomIcon), from its URL-encoded name; empty for any other file
+    // - a real file's name can't hold a drive or a slash.
+    function pickedFilePath(file) {
+      let name = file.name || '';
+      try {
+        name = decodeURIComponent(name);
+      } catch (error) {
+        return '';
+      }
+      name = name.replace(/^file:\/\/\/(?=[A-Za-z]:)/i, '');
+      return /^([A-Za-z]:[\\/]|\\\\)/.test(name) ? name : '';
+    }
+
+    function imageType(filePath) {
+      const extension = (filePath.match(/\.([^.\\/]+)$/) || [])[1] || '';
+      return { jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp',
+        svg: 'image/svg+xml', ico: 'image/x-icon' }[extension.toLowerCase()] || 'image/png';
+    }
+
+    // Asks the plugin to read an image file, by its path, and calls `done` with what it sends back: { data } (the file
+    // as base64) or { error } - as unreadable if the plugin doesn't answer.
+    var iconFileRequests = new Map();
+
+    function readIconFile(filePath, done) {
+      iconFileRequests.set(filePath, done);
+      send("sendToPlugin", { event: "readIconFile", path: filePath });
+      setTimeout(() => {
+        if (iconFileRequests.get(filePath) !== done) return;
+        iconFileRequests.delete(filePath);
+        done({ error: 'unreadable' });
+      }, 15000);
+    }
+
+    function receivedIconFile(payload) {
+      const done = iconFileRequests.get(payload.path);
+      iconFileRequests.delete(payload.path);
+      if (done) done(payload);
+    }
+
+    // Draws an image (a data: URL) into a custom icon - see addCustomIcon - named after its file.
+    function drawCustomIcon(dataUrl, fileName, target, fail) {
+      const image = new Image();
+      image.onerror = () => fail(`"${fileName}" ${ICON_FILE_PROBLEMS.notImage}.`);
+      image.onload = () => {
+        try {
+          const canvas = el('canvas', { width: CUSTOM_ICON_SIZE, height: CUSTOM_ICON_SIZE });
+          const context = canvas.getContext('2d');
+          // An SVG without a size of its own fills the square.
+          const width = image.naturalWidth || CUSTOM_ICON_SIZE, height = image.naturalHeight || CUSTOM_ICON_SIZE;
+          const scale = CUSTOM_ICON_SIZE / Math.max(width, height);
+          context.imageSmoothingQuality = 'high';
+          context.drawImage(image, (CUSTOM_ICON_SIZE - width * scale) / 2, (CUSTOM_ICON_SIZE - height * scale) / 2, width * scale, height * scale);
+          const id = `custom-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          const name = fileName.replace(/\.[^.]*$/, '').slice(0, 40) || 'Custom icon';
+          globalSettings.customIcons = { ...customIcons(),
+            [id]: { name, png: canvas.toDataURL('image/png').split(',')[1] } };
+          send("setGlobalSettings", globalSettings);
+          chooseIcon(target, 'icon', id);
+        } catch (error) {
+          fail(`Couldn't add "${fileName}" (${(error && error.message) || error}).`);
+        }
+      };
+      image.src = dataUrl;
+    }
+
+    // Removes a custom icon from every picker. The devices it was picked for go back to their default icons (the
+    // plugins treat an icon that's gone as none picked); this key or dial's own are cleared too.
+    function removeCustomIcon(id) {
+      const remaining = { ...customIcons() };
+      delete remaining[id];
+      globalSettings.customIcons = remaining;
+      const icons = {};
+      for (const [key, entry] of Object.entries(deviceIcons())) {
+        const kept = { ...entry };
+        if (kept.icon === id) delete kept.icon;
+        icons[key] = kept;
+      }
+      globalSettings.deviceIcons = icons;
+      send("setGlobalSettings", globalSettings);
+      if (isVolumeAction) {
+        if (settings.icon === id) settings.icon = '';
+      } else {
+        for (const entry of settings.devices) if (entry.icon === id) delete entry.icon;
+      }
+      saveSettings();
     }
 
     function renderAllIconPickers() {
       if (isVolumeAction) fillIconDeviceList();
       for (const target of iconTargets()) renderIconPicker(target);
       applyIconColorInputs();
+      showOffColor();
+    }
+
+    // A key's Off color is what its first device's icon is drawn in while none of its devices is active - unless that's
+    // a custom icon, which is shown dimmed instead, so there's no Off color to pick. It sits in that device's On color
+    // row, hidden along with it (see renderIconPicker); this hides its hint too. Mirrors drawKey() in the Node plugin's
+    // apply-icon.ts and DrawKey() in AudioSwitcherStreamDeckPlugin.cpp.
+    function showOffColor() {
+      if (isVolumeAction) return;
+      const first = iconTargets()[0];
+      const custom = !!first && !!customIcon(iconChoice(first).icon);
+      document.getElementById('offColorHint').classList.toggle('hidden', custom);
     }
 
     // The dial's "Icon for" list: the devices listed in its direction (see isListed) but those it ignores, starting on
@@ -1036,6 +1278,11 @@
 
       if (payload.event === "getSoundIcons") {
         receivedSoundIcons(payload);
+        return;
+      }
+
+      if (payload.event === "readIconFile") {
+        receivedIconFile(payload);
         return;
       }
 

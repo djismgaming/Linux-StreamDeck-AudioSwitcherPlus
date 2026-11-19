@@ -32,6 +32,16 @@ export function recolorPngToDataUri(pngBytes: Buffer, colorHex: string | undefin
 	return `data:image/png;base64,${out.toString("base64")}`;
 }
 
+/**
+ * A PNG as a data URI with every pixel `opacity` times as opaque - for a custom icon shown as off, which on a key's
+ * black background looks dimmed. Matches DimPngAsBase64 in AudioSwitcherStreamDeckPlugin.cpp.
+ */
+export function dimPngToDataUri(pngBytes: Buffer, opacity: number): string {
+	const png = PNG.sync.read(pngBytes);
+	for (let i = 3; i < png.data.length; i += 4) png.data[i] = Math.round(png.data[i] * opacity);
+	return `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
+}
+
 const PNG_DATA_URI_PREFIX = "data:image/png;base64,";
 
 /**

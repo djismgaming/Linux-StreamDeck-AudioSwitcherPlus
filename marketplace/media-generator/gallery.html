@@ -6,10 +6,11 @@
 <!-- Source for the Marketplace gallery PNGs (1920x960) and the app icon (288x288). Render with render.ps1;
      each slide is selected by URL hash (#thumbnail, the listing card; #1..#8, the gallery; #icon). Key images are the plugin's own icons from
      shared/AudioDevicesIcons, recolored with a CSS mask the same way png-recolor.ts does (keep alpha, replace
-     RGB). The settings panels are the real shared/propertyinspector/index.html, fed fake device data, so they
-     stay true to the plugin when the PI changes. Device names are generic Windows ones, not real products.
+     RGB) - and on slide 1, an icon of your own, drawn in the page (CUSTOM_ICONS). The settings panels are the
+     real shared/propertyinspector/index.html, fed fake device data, so they stay true to the plugin when the PI
+     changes. Device names are generic Windows ones, not real products.
      With ?demo, every slide gets a demo badge, the settings panels run as the demo, and the icon gets a DEMO
-     ribbon. Slides #3, #5 and #7 are also animated, as 1920x1080 MP4s (the Marketplace's video size), by
+     ribbon. Slides #1, #4 and #7 are also animated, as 1920x1080 MP4s (the Marketplace's video size), by
      animate.ps1 - see ANIMATIONS in the script. render.ps1 writes each listing's images and videos into its own
      folder, alongside its description: marketplace/full/ and marketplace/demo/. -->
 <style>
@@ -77,17 +78,45 @@
   .callout h3 { font-size: 34px; font-weight: 600; }
   .callout p { font-size: 25px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
 
+  /* ---- Slide 1's animation: a file dialog to pick an image in, the pointer, and its clicks (see customFrames). The
+     dialog is laid out even while it's hidden, so the pointer can find its place on it. ---- */
+  .filedlg { position: absolute; z-index: 6; left: 690px; top: 50%; width: 900px; transform: translateY(-50%); visibility: hidden;
+    background: #1f1f23; border: 1px solid #3d3d45; border-radius: 14px; box-shadow: 0 50px 120px rgba(0,0,0,.7); overflow: hidden;
+    font-size: 22px; color: var(--ink); }
+  /* Open, it dims the rest of the slide, as a modal dialog does. */
+  .filedlg.shown { visibility: visible; box-shadow: 0 0 0 4000px rgba(8,9,12,.55), 0 50px 120px rgba(0,0,0,.7); }
+  .fd-title { display: flex; justify-content: space-between; align-items: center; height: 58px; padding: 0 24px; background: #2a2a30; font-weight: 600; }
+  .fd-x { color: var(--muted); font-weight: 400; }
+  .fd-path { padding: 16px 24px; color: var(--muted); border-bottom: 1px solid #33333a; }
+  .fd-files { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 24px; }
+  .fd-file { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 6px; border-radius: 10px; font-size: 18px; color: #c8cbd2; }
+  .fd-file.on { background: #2f2c45; box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); }
+  .fd-thumb { width: 124px; height: 124px; border-radius: 8px; background: #101012; display: grid; place-items: center; overflow: hidden; }
+  .fd-thumb img { width: 100%; height: 100%; }
+  .fd-bottom { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-top: 1px solid #33333a; color: var(--muted); }
+  .fd-name { flex: 1; height: 46px; line-height: 44px; padding: 0 14px; border: 1px solid #4a4a54; border-radius: 6px; background: #141417; color: var(--ink); }
+  .fd-type { height: 46px; line-height: 44px; padding: 0 16px; border: 1px solid #4a4a54; border-radius: 6px; }
+  .fd-buttons { display: flex; justify-content: flex-end; gap: 14px; padding: 6px 24px 22px; }
+  .fd-btn { width: 150px; height: 48px; line-height: 48px; text-align: center; border-radius: 6px; background: #34343b; }
+  .fd-btn.primary { background: var(--accent); color: #fff; font-weight: 600; }
+  .fd-btn.pressed { filter: brightness(.75); }
+  /* The pointer's tip is at its left and top, (4, 2) of 32 in its drawing. */
+  .pointer { position: absolute; z-index: 7; width: 46px; height: 46px; margin: -2.9px 0 0 -5.75px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.55)); }
+  .click { position: absolute; z-index: 7; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+    border: 4px solid var(--accent); background: rgba(124,92,255,.25); }
+  .pointer:not(.shown), .click:not(.shown) { display: none; }
+
   .press { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 26px; color: var(--muted); }
   .press svg { width: 130px; height: 52px; }
 
-  /* ---- A note under a slide's keys, with color swatches (slides 2 and 3) ---- */
+  /* ---- A note under a slide's keys, with color swatches (slides 3 and 4) ---- */
   .color-note { display: flex; align-items: center; gap: 12px; margin-top: 56px; padding: 14px 28px 14px 22px; border-radius: 999px;
     background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); font-size: 25px; color: var(--muted); }
   .color-note b { color: var(--ink); font-weight: 600; }
   .color-note .sw { width: 22px; height: 22px; border-radius: 50%; flex: none; }
   .color-note .sw + span:not(.sw) { margin-left: 8px; }
 
-  /* ---- One key going round its devices (slide 2): the key after each press, each with the devices it switches to
+  /* ---- One key going round its devices (slide 3): the key after each press, each with the devices it switches to
      under it, and an arrow from the last back round to the first. Its columns are 260px wide, so the arrow's ends sit
      under the first and last keys (see the SVG's path). ---- */
   .cycle { display: flex; align-items: flex-start; gap: 30px; margin-top: 48px; }
@@ -221,8 +250,43 @@
   </div>
 </section>
 
-<!-- 1. Overview (1.0's thumbnail): the active keys and the devices they make active, in Windows-style sound input/output cards. -->
-<section class="slide" id="s1" style="flex-direction:column; justify-content:center; gap:56px;">
+<!-- 1. Icons & colors: the Devices & icons section of the real property inspector, for the ringed key (the headphones,
+     then the speakers), beside the keys and the dial. The headphones are active, so the ringed key, a key of their own
+     (bottom right) and the dial following them all show the icon and color picked for them; the mic is lit. The
+     speakers have an icon of their own (a custom icon, see CUSTOM_ICONS), picked in the panel with the + tile beside
+     it, so their key shows it - dimmed, as they're not active. The animation picks other looks for the headphones,
+     then shows that icon being added, in a file dialog (see customFrames). The panel is a fixed size (fixedZoom), as
+     the frames change how tall it is. In the demo, the ringed key has the 7 switches left its panel says. -->
+<section class="slide" id="s1" style="align-items:center; gap:90px;">
+  <!-- The animation's file dialog, pointer and click (see customFrames): never in the still image. -->
+  <div class="filedlg" id="custom-dialog">
+    <div class="fd-title"><span>Open</span><span class="fd-x">✕</span></div>
+    <div class="fd-path">Pictures &rsaquo; Icons</div>
+    <div class="fd-files">
+      <div class="fd-file" data-file="speaker"><div class="fd-thumb"><img id="custom-dialog-speaker" alt=""></div><span>bookshelf-speaker.png</span></div>
+      <div class="fd-file"><div class="fd-thumb" style="background:radial-gradient(circle at 74% 26%, #ffd166 0 9%, transparent 10%), linear-gradient(#7cc4ff 0 52%, #2a8fbd 52% 72%, #e9c46a 72%);"></div><span>holiday.jpg</span></div>
+      <div class="fd-file"><div class="fd-thumb"><div style="width:62%; height:62%; border-radius:50%; background:conic-gradient(#ff6b9a, #ffd166, #3ddc84, #4cc9f0, #b388ff, #ff6b9a);"></div></div><span>logo.svg</span></div>
+      <div class="fd-file"><div class="fd-thumb" style="background:linear-gradient(135deg, #7c5cff, #2f7dff);"></div><span>wallpaper.png</span></div>
+    </div>
+    <div class="fd-bottom"><span>File name</span><div class="fd-name" id="custom-dialog-name"></div><div class="fd-type">Image files</div></div>
+    <div class="fd-buttons"><span class="fd-btn primary" id="custom-dialog-open">Open</span><span class="fd-btn">Cancel</span></div>
+  </div>
+  <svg class="pointer" id="custom-pointer" viewBox="0 0 32 32"><path d="M4 2 L4 26 L10 20.5 L14.5 29 L18.5 27.2 L14 18.8 L22 18.8 Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div class="click" id="custom-click"></div>
+  <div class="pi" id="custom-pi" data-pi='{"action":"toggle","sections":[1],"maxHeight":800,"fixedZoom":[1.35,1.24],"customIcons":["custom-speaker"],"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","devices":[{"device":"out-hp"},{"device":"out-spk"}],"overrideDeviceIcons":false,"overrideDeviceColors":false,"hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3},"global":{"deviceIcons":{"output|Gaming Headset|Headphones":{"icon":"headphones","color":"#4cc9f0"},"output|High Definition Audio Device|Speakers":{"icon":"custom-speaker"}}}}'></div>
+  <div class="col">
+    <span class="tag">Icons &amp; colors</span>
+    <h2>Make every device yours</h2>
+    <p class="lead">Pick an icon and a color for a device once, and every key and dial showing it follows. Add your own images with the +, or give a key looks of its own.</p>
+    <div style="display:flex; align-items:center; gap:56px; margin-top:56px;">
+      <div class="deck" id="custom-deck" style="--cols:2; --k:120px;" data-keys='[["headphones","#4cc9f0","hl",7],["mic","#ff6b9a"],["custom-speaker","#606060"],["headphones","#4cc9f0"]]'></div>
+      <div class="dialunit" id="custom-dial" style="--s:1.5;" data-dial='{"title":"Headphones","icon":"headphones","color":"#4cc9f0","percent":55}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Overview (1.0's thumbnail): the active keys and the devices they make active, in Windows-style sound input/output cards. -->
+<section class="slide" id="s2" style="flex-direction:column; justify-content:center; gap:56px;">
   <div style="display:flex; align-items:center; gap:36px;">
     <div data-appicon style="width:120px; height:120px; border-radius:24px;"></div>
     <div>
@@ -249,10 +313,10 @@
   </div>
 </section>
 
-<!-- 2. Switch Audio Device: one key going round as many devices as it's given - shown with three, the key after each
+<!-- 3. Switch Audio Device: one key going round as many devices as it's given - shown with three, the key after each
      press, set to Both, so each device brings its mic along (in the accent color, as what Both adds). The device colors
      are the ones slide 7's dial shows. In the demo, the key's counter drops by one with each press. -->
-<section class="slide" id="s2" style="flex-direction:column; align-items:center; justify-content:center;">
+<section class="slide" id="s3" style="flex-direction:column; align-items:center; justify-content:center;">
   <span class="tag">Switch Audio Device</span>
   <h2 style="text-align:center;">One key, as many devices as you like</h2>
   <p class="lead" style="text-align:center; margin-top:14px;">Each press switches to the next device on the key's list, then back round to the first.</p>
@@ -286,8 +350,8 @@
   </div>
 </section>
 
-<!-- 3. Live status: a key for each device, each with just the one. -->
-<section class="slide" id="s3" style="flex-direction:column; align-items:center; justify-content:center;">
+<!-- 4. Live status: a key for each device, each with just the one. -->
+<section class="slide" id="s4" style="flex-direction:column; align-items:center; justify-content:center;">
   <span class="tag">Live status</span>
   <h2 style="text-align:center;">Know what's active at a glance</h2>
   <p class="lead" style="text-align:center; margin-top:14px;">Keys update the moment the device changes, even when you switch it in Windows.</p>
@@ -305,12 +369,11 @@
   </div>
 </section>
 
-<!-- 4. Settings: Behavior and Devices sections of the real property inspector, for a Switch Audio Device key set to
+<!-- 5. Settings: Behavior and Devices sections of the real property inspector, for a Switch Audio Device key set to
      Both, going between a headset (its headphones and mic) and the speakers with a USB mic. The devices' icons and
-     colors are as slide 2 shows them. The Off color and the checkboxes under the devices are left out, for room - slide
-     5 shows them. -->
-<section class="slide" id="s4" style="align-items:center; gap:90px;">
-  <div class="pi" data-pi='{"action":"toggle","sections":[0,1],"maxHeight":800,"hide":["#deviceDetails","#devicesSection .group"],"settings":{"direction":"both","role":"all","matchStrategy":"Fuzzy","devices":[{"device":"out-hp","input":"in-hs"},{"device":"out-spk","input":"in-mic"}],"overrideDeviceIcons":false,"overrideDeviceColors":false,"hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3},"global":{"deviceIcons":{"output|Gaming Headset|Headphones":{"icon":"headphones","color":"#3ddc84"},"output|High Definition Audio Device|Speakers":{"icon":"speaker"}}}}'></div>
+     colors are as slide 3 shows them. The checkboxes under the devices are left out, for room - slide 1 shows them. -->
+<section class="slide" id="s5" style="align-items:center; gap:90px;">
+  <div class="pi" data-pi='{"action":"toggle","sections":[0,1],"maxHeight":800,"hide":["#deviceDetails","#devicesSection .group:not(.add-device)"],"settings":{"direction":"both","role":"all","matchStrategy":"Fuzzy","devices":[{"device":"out-hp","input":"in-hs"},{"device":"out-spk","input":"in-mic"}],"overrideDeviceIcons":false,"overrideDeviceColors":false,"hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3},"global":{"deviceIcons":{"output|Gaming Headset|Headphones":{"icon":"headphones","color":"#3ddc84"},"output|High Definition Audio Device|Speakers":{"icon":"speaker"}}}}'></div>
   <div class="col">
     <span class="tag">Settings</span>
     <h2>Set it up in seconds</h2>
@@ -319,24 +382,6 @@
       <div class="callout"><div class="n">2</div><div><h3>Choose the role</h3><p>Default, Communications for calling apps, or All for both.</p></div></div>
       <div class="callout"><div class="n">3</div><div><h3>Follows your devices</h3><p>Fuzzy matching finds a device again after Windows renumbers it.</p></div></div>
       <div class="callout"><div class="n">4</div><div><h3>Add your devices</h3><p>As many as you like, in the order presses go through them, each with its icon and color.</p></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- 5. Icons & colors: the Devices & icons section of the real property inspector, for the ringed key (the headphones,
-     then the speakers), beside the keys and the dial. The headphones are active, so the ringed key, a key of their own
-     (bottom right) and the dial following them all show the icon and color picked for them; the mic is lit, and the
-     speakers' key dims to its Off grey. The animation picks other looks for the headphones (see customFrames). In the
-     demo, the ringed key has the 7 switches left its panel says. -->
-<section class="slide" id="s5" style="align-items:center; gap:90px;">
-  <div class="pi" id="custom-pi" data-pi='{"action":"toggle","sections":[1],"maxHeight":800,"settings":{"direction":"output","role":"all","matchStrategy":"Fuzzy","devices":[{"device":"out-hp"},{"device":"out-spk"}],"overrideDeviceIcons":false,"overrideDeviceColors":false,"hideUnavailable":true,"hideDeviceType":false,"demoSwitchesUsed":3},"global":{"deviceIcons":{"output|Gaming Headset|Headphones":{"icon":"headphones","color":"#4cc9f0"},"output|High Definition Audio Device|Speakers":{"icon":"speaker","color":"#ff9f43"}}}}'></div>
-  <div class="col">
-    <span class="tag">Icons &amp; colors</span>
-    <h2>Make every device yours</h2>
-    <p class="lead">Pick an icon and a color for a device once, and every key and dial showing it follows along. Or give a key looks of its own.</p>
-    <div style="display:flex; align-items:center; gap:56px; margin-top:56px;">
-      <div class="deck" id="custom-deck" style="--cols:2; --k:120px;" data-keys='[["headphones","#4cc9f0","hl",7],["mic","#ff6b9a"],["speaker","#606060"],["headphones","#4cc9f0"]]'></div>
-      <div class="dialunit" id="custom-dial" style="--s:1.5;" data-dial='{"title":"Headphones","icon":"headphones","color":"#4cc9f0","percent":55}'></div>
     </div>
   </div>
 </section>
@@ -410,7 +455,7 @@
       <div class="callout"><div class="n">1</div><div><h3>Follows the active device</h3><p>Output or input, for Default, Communications or All - picking a device sets both with All.</p></div></div>
       <div class="callout"><div class="n">2</div><div><h3>Your title and step</h3><p>The device's name or its type above the volume, and 1 to 10% per click.</p></div></div>
       <div class="callout"><div class="n">3</div><div><h3>Leave devices out</h3><p>Ignore the ones you never switch to, and picking skips them.</p></div></div>
-      <div class="callout"><div class="n">4</div><div><h3>Each device's icon</h3><p>The same icon as on your keys, or one just for the dial.</p></div></div>
+      <div class="callout"><div class="n">4</div><div><h3>Each device's icon</h3><p>The same icon as on your keys, built-in or your own, or one just for the dial.</p></div></div>
     </div>
   </div>
 </section>
@@ -429,7 +474,7 @@
   if (params.has("video")) document.documentElement.classList.add("video");
   const n = location.hash.slice(1) || "thumbnail";
 
-  // ---- Animations: slides #3, #5 and #7 also come as looping videos (animate.ps1). Each is a list of frames - states of
+  // ---- Animations: slides #1, #4 and #7 also come as looping videos (animate.ps1). Each is a list of frames - states of
   // the slide, each held for `ms` and then faded into the next over `fade` ms, the last into the first. ?frame=<i>
   // shows frame i in place of the still image (in slide #7's case, a layout of its own: see .frame-only), and
   // ?timeline lists the frames' timings in the page's title. ----
@@ -442,7 +487,7 @@
   const SLIDE_FADE = 1, SLIDE_STEP = 1000 / 30 - SLIDE_FADE;
   const OFF = "#606060";
 
-  // #3: keys switching, a key for each device. The output moves between the headphones and the speakers and the mic comes on as their
+  // #4: keys switching, a key for each device. The output moves between the headphones and the speakers and the mic comes on as their
   // keys are pressed, the unplugged earbuds (in the demo, out of switches) alert when pressed, and the mic goes off
   // again when it's switched in Windows. In the demo, each press that switches uses one of that key's switches.
   function liveFrames() {
@@ -486,30 +531,102 @@
     });
   }
 
-  // #5: an icon and color picked in the panel for the headphones, by turns - and with each, every key and the dial
+  // #1: an icon and color picked in the panel for the headphones, by turns - and with each, every key and the dial
   // showing the headphones changing to it together (the ringed key, the one being set up, and the key and dial beside
-  // it). The mic's and speakers' keys stay as they are.
+  // it). Then an icon of your own added for the speakers: the pointer clicks the + in their picker, picks the image in
+  // the file dialog that opens and clicks Open, and the icon's added to both pickers, picked for the speakers, and on
+  // their key - dimmed, as they're not active. Then the speakers become the active device (switched in Windows, so the
+  // demo's count stays put): their icon lights up on the ringed key, on their own key and on the dial, and the
+  // headphones' key dims to the Off grey. The still image is the end, with the icon added; the video starts before.
+
+  // What the pointer and the file dialog show in this frame of #1's animation (see customFrames): where the pointer is -
+  // `t` of the way from one place to another (see pointAt) - whether it's clicking, and whether the dialog's open, the
+  // image picked in it, and its Open button pressed. Undefined for no pointer.
+  let pointer;
+
   function customFrames() {
-    // [icon, color], the first as on the still image.
-    const LOOKS = [
-      ["headphones", "#4cc9f0"], ["headphones", "#ff9f43"], ["earbuds", "#ff9f43"], ["earbuds", "#3ddc84"],
-      ["headphones", "#3ddc84"], ["headphones", "#b388ff"], ["headphones", "#ff6b9a"], ["earbuds", "#ff6b9a"],
-    ];
-    const HEADPHONES = "output|Gaming Headset|Headphones";
+    // [icon, color, ms], the first as on the still image.
+    const LOOKS = [["headphones", "#4cc9f0", 1200], ["headphones", "#ff9f43"], ["earbuds", "#ff9f43"], ["earbuds", "#3ddc84"], ["headphones", "#3ddc84", 1000]];
+    const LAST = LOOKS[LOOKS.length - 1];
+    const HEADPHONES = "output|Gaming Headset|Headphones", SPEAKERS = "output|High Definition Audio Device|Speakers";
     const box = document.getElementById("custom-pi"), deck = document.getElementById("custom-deck"), dial = document.getElementById("custom-dial");
-    return LOOKS.map(([iconId, color]) => ({
-      ms: 900, fade: FADE,
-      apply() {
-        const cfg = JSON.parse(box.dataset.pi);
-        cfg.global.deviceIcons[HEADPHONES] = { icon: iconId, color };
-        box.dataset.pi = JSON.stringify(cfg);
-        const glyph = iconId === "earbuds" ? "Earbuds" : iconId;
-        const keys = JSON.parse(deck.dataset.keys);
-        for (const k of [0, 3]) [keys[k][0], keys[k][1]] = [glyph, color];
-        deck.dataset.keys = JSON.stringify(keys);
-        dial.dataset.dial = JSON.stringify({ ...JSON.parse(dial.dataset.dial), icon: glyph, color });
-      },
-    }));
+    const glyph = (iconId) => iconId === "earbuds" ? "Earbuds" : iconId;
+    // The panel, keys and dial with `look` picked for the headphones and the speakers' own icon `added` or not yet (the
+    // speaker, in orange) - and with the headphones active, or once it's added, the speakers.
+    const show = ([iconId, color], added, speakersActive = false) => {
+      const cfg = JSON.parse(box.dataset.pi);
+      cfg.global.deviceIcons[HEADPHONES] = { icon: iconId, color };
+      if (!added) {
+        cfg.customIcons = [];
+        cfg.global.deviceIcons[SPEAKERS] = { icon: "speaker", color: "#ff9f43" };
+      }
+      box.dataset.pi = JSON.stringify(cfg);
+      const headphones = [glyph(iconId), speakersActive ? OFF : color], speakers = added ? "custom-speaker" : "speaker";
+      deck.dataset.keys = JSON.stringify([
+        speakersActive ? [speakers, "", "hl", 7] : [...headphones, "hl", 7], ["mic", "#ff6b9a"], [speakers, speakersActive ? "" : OFF], headphones]);
+      dial.dataset.dial = JSON.stringify({ ...JSON.parse(dial.dataset.dial),
+        ...(speakersActive ? { title: "Speakers", icon: speakers, color: "", percent: 40 } : { icon: glyph(iconId), color }) });
+    };
+    // The pointer going from one place to another, a video frame a step - each cut to the next - then staying put.
+    const move = (from, to, steps, state = {}) => Array.from({ length: steps }, (_, k) => ({
+      ms: SLIDE_STEP, fade: SLIDE_FADE, apply() { show(LAST, false); pointer = { from, to, t: (k + 1) / steps, ...state }; } }));
+    const stay = (place, ms, fade, state = {}, added = false) => ({
+      ms, fade, apply() { show(LAST, added); pointer = { from: place, to: place, t: 1, ...state }; } });
+    return [
+      ...LOOKS.map(([iconId, color, ms = 800]) => ({ ms, fade: FADE, apply: () => show([iconId, color], false) })),
+      // The + in the speakers' picker, clicked: a file dialog opens.
+      ...move("start", "plus", 16),
+      stay("plus", 250, PRESS, { click: true, plus: true }),
+      stay("plus", 600, SLIDE_FADE, { dialog: true }),
+      // The image clicked, then Open.
+      ...move("plus", "file", 18, { dialog: true }),
+      stay("file", 300, TAP, { dialog: true, click: true, picked: true }),
+      stay("file", 450, SLIDE_FADE, { dialog: true, picked: true }),
+      ...move("file", "open", 12, { dialog: true, picked: true }),
+      stay("open", 250, FADE, { dialog: true, picked: true, click: true, open: true }),
+      // Added to every picker, picked for the speakers, and on their key (dimmed: they're not active).
+      stay("open", 1700, FADE, {}, true),
+      // The speakers switched to, in Windows.
+      { ms: 2200, fade: FADE, apply() { show(LAST, true, true); pointer = undefined; } },
+    ];
+  }
+
+  // Shows the pointer, its click and the file dialog as this frame has them (see `pointer`), once the panel's laid out -
+  // the pointer clicks its + tile.
+  function showPointer(frame) {
+    if (!pointer) return;
+    const dialogBox = document.getElementById("custom-dialog");
+    dialogBox.classList.toggle("shown", !!pointer.dialog);
+    dialogBox.querySelector('[data-file="speaker"]').classList.toggle("on", !!pointer.picked);
+    document.getElementById("custom-dialog-name").textContent = pointer.picked ? "bookshelf-speaker.png" : "";
+    document.getElementById("custom-dialog-open").classList.toggle("pressed", !!pointer.open);
+    const plus = frame.contentDocument.querySelectorAll("#deviceEntries .entry")[1]?.querySelector(".grid button.add");
+    if (pointer.plus && plus) Object.assign(plus.style, { borderStyle: "solid", borderColor: "#7c5cff", background: "#1e2033", color: "#fff" });
+    // A place's centre, in slide pixels: the + tile in the speakers' picker (in the panel, scaled), the image or the Open
+    // button in the dialog, or where the pointer comes in from, beside the dial.
+    const pointAt = (place) => {
+      if (place === "plus") {
+        const f = frame.getBoundingClientRect(), b = plus.getBoundingClientRect(), zoom = f.width / frame.offsetWidth;
+        return { x: f.left + (b.left + b.width / 2) * zoom, y: f.top + (b.top + b.height / 2) * zoom };
+      }
+      const el = place === "start" ? document.getElementById("custom-dial")
+        : place === "file" ? dialogBox.querySelector('[data-file="speaker"] .fd-thumb') : document.getElementById("custom-dialog-open");
+      const r = el.getBoundingClientRect();
+      return place === "start" ? { x: r.right + 140, y: r.bottom - 30 } : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const from = pointAt(pointer.from), to = pointAt(pointer.to);
+    // Eased in and out.
+    const t = pointer.t < .5 ? 2 * pointer.t ** 2 : 1 - (2 - 2 * pointer.t) ** 2 / 2;
+    const x = from.x + (to.x - from.x) * t, y = from.y + (to.y - from.y) * t;
+    // Placed from the slide's middle, as everything it points at is: headless Edge can change the page's height
+    // before the screenshot's taken, which moves them.
+    const slide = document.getElementById("s1").getBoundingClientRect();
+    for (const [id, shown] of [["custom-pointer", true], ["custom-click", !!pointer.click]]) {
+      const el = document.getElementById(id);
+      el.classList.toggle("shown", shown);
+      el.style.left = x - slide.left + "px";
+      el.style.top = `calc(50% + ${y - slide.top - slide.height / 2}px)`;
+    }
   }
 
   // #7: one dial does each thing its captions say, under the one it's doing (`act`): it's turned up, pressed to mute
@@ -568,7 +685,7 @@
     }));
   }
 
-  const ANIMATIONS = { 3: liveFrames, 5: customFrames, 7: dialFrames };
+  const ANIMATIONS = { 1: customFrames, 4: liveFrames, 7: dialFrames };
   if (ANIMATIONS[n]) {
     const frames = ANIMATIONS[n]();
     if (params.has("timeline")) document.title = JSON.stringify(frames.map(({ ms, fade }) => ({ ms, fade })));
@@ -578,6 +695,52 @@
   const ICONS = "../../shared/AudioDevicesIcons/";
   const PI = "../../shared/propertyinspector/index.html";
   const icon = (id) => `url(${ICONS}${id}.png)`;
+
+  // Icons of your own, as the plugin keeps them (customIcons in the global settings - see addCustomIcon in the
+  // property inspector): a 144-pixel PNG, always shown in its own colors, and dimmed on a key while it's off. Drawn
+  // here rather than kept as files: a made-up wooden bookshelf speaker, filling the same part of the square as the
+  // built-in icons do.
+  function drawnIcon(draw) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 144;
+    draw(canvas.getContext("2d"));
+    return canvas.toDataURL("image/png").split(",")[1];
+  }
+  const circle = (g, x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); };
+  const radial = (g, x, y, r, inner, outer) => {
+    const gradient = g.createRadialGradient(x - r / 4, y - r / 4, 1, x, y, r);
+    gradient.addColorStop(0, inner);
+    gradient.addColorStop(1, outer);
+    return gradient;
+  };
+  const CUSTOM_ICONS = {
+    "custom-speaker": { name: "Bookshelf speaker", png: drawnIcon((g) => {
+      // The cabinet, in wood, with a tweeter (a gold dome) over a woofer (an orange cone with a dust cap), each in a
+      // black surround.
+      const wood = g.createLinearGradient(44, 32, 100, 112);
+      wood.addColorStop(0, "#c08049");
+      wood.addColorStop(1, "#7a4a24");
+      g.fillStyle = wood;
+      g.beginPath();
+      g.roundRect(44, 30, 56, 84, 8);
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = "#4e2d14";
+      g.stroke();
+      circle(g, 72, 49, 9.5, "#161616");
+      circle(g, 72, 49, 6.5, radial(g, 72, 49, 6.5, "#ffeab0", "#b8802a"));
+      circle(g, 72, 87, 21, "#161616");
+      circle(g, 72, 87, 17, radial(g, 72, 87, 17, "#ffbe6e", "#d9601a"));
+      circle(g, 72, 87, 6, radial(g, 72, 87, 6, "#5a4636", "#24180f"));
+    }) },
+  };
+  const customSrc = (id) => `data:image/png;base64,${CUSTOM_ICONS[id].png}`;
+  // The image picked in slide 1's file dialog, and the pointer on it, once its panel's laid out (see customFrames).
+  document.getElementById("custom-dialog-speaker").src = customSrc("custom-speaker");
+  // A moment after it's sized, so the panel's done drawing.
+  document.getElementById("custom-pi").addEventListener("pi-ready", (event) => setTimeout(() => showPointer(event.detail), 500));
+  // How opaque a custom icon is on a key that's off - DIMMED_OPACITY in the plugins.
+  const DIMMED = 0.4;
 
   // The Sound keys' images, built as the plugin builds them (keyImage() in sound-windows.ts): Windows' Sound icon,
   // centred, or moved up and left for the Sound Settings key's gear. Empty if render.ps1 hasn't read the icon.
@@ -596,7 +759,8 @@
 
   // [icon, color, flag, count]: an empty color keeps the icon's own white, as the plugin does; "hl" rings the key;
   // "press" shows it pressed; "alert" shows the warning triangle in place of the image, as Stream Deck's
-  // showAlert() does. An empty icon
+  // showAlert() does. A custom icon (see CUSTOM_ICONS) keeps its own colors - and given the Off color, it's dimmed
+  // instead, as the plugin does. An empty icon
   // is an unused key; "sound-control-panel" and "sound-settings" are the Sound keys' own images. In the demo every
   // device key also shows its switches-left counter: `count`, or else one from a spread of plausible values (the
   // Sound keys have no limit, so no counter).
@@ -608,6 +772,7 @@
       key.className = "key" + ({ hl: " hl", press: " pressed" }[flag] ?? "");
       if (flag === "alert") key.innerHTML = `<svg class="alert"><use href="#alert"/></svg>`;
       else if (id in SOUND_KEYS) key.innerHTML = `<img src="${SOUND_KEYS[id]}" alt="">`;
+      else if (id in CUSTOM_ICONS) key.innerHTML = `<img src="${customSrc(id)}" alt="" style="opacity:${color === OFF ? DIMMED : 1}">`;
       else if (id) key.innerHTML = `<i style="--icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`;
       if (DEMO && (id || flag) && !(id in SOUND_KEYS)) key.insertAdjacentHTML("beforeend", `<b class="count">${count ?? DEMO_COUNTS[keyIndex++ % DEMO_COUNTS.length]}</b>`);
       deck.appendChild(key);
@@ -634,8 +799,10 @@
   // screen. `knob`: "turn" or "press" rings the dial (pressed in, for "press"), turned `turn` degrees; `tap` shows a
   // tap on the touchscreen. Each item sits where its layout puts it, in touchscreen pixels.
   const at = (x, y, w, h) => `left:calc(var(--s) * ${x}px); top:calc(var(--s) * ${y}px); width:calc(var(--s) * ${w}px); height:calc(var(--s) * ${h}px);`;
-  const pixmap = (id, color, rect, opacity = 1) =>
-    `<i class="glyph" style="${rect} opacity:${opacity}; --icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`;
+  // A custom icon (see CUSTOM_ICONS) in its own colors; a built-in one recolored.
+  const pixmap = (id, color, rect, opacity = 1) => id in CUSTOM_ICONS
+    ? `<img src="${customSrc(id)}" alt="" style="${rect} opacity:${opacity};">`
+    : `<i class="glyph" style="${rect} opacity:${opacity}; --icon:${icon(id)}; ${color ? `background:${color}` : ""}"></i>`;
   // The red line across a muted dial's icon: the SVG in shared/layouts/volume.json's "muted" item.
   const MUTED_LINE = `<path d="M14 14 50 50" stroke="#000" stroke-width="11" stroke-linecap="round"/>`
     + `<path d="M14 14 50 50" stroke="#ff3b30" stroke-width="5" stroke-linecap="round"/>`;
@@ -698,7 +865,8 @@
   ]);
   const ICON_LIST = ["earbuds", "headphones", "mic", "speaker"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }));
 
-  // Each panel also gets its data-pi's "global" as global settings, such as the icons picked for its devices.
+  // Each panel also gets its data-pi's "global" as global settings, such as the icons picked for its devices - and
+  // the custom icons its "customIcons" lists, by ID (see CUSTOM_ICONS).
   function fakeSocket(win, cfg) {
     const sock = {
       send(text) {
@@ -730,6 +898,7 @@
       if (entry.input) entry.input = INPUTS[entry.input];
     }
     if (cfg.settings.ignoredDevices) cfg.settings.ignoredDevices = cfg.settings.ignoredDevices.map((id) => forDirection[id]);
+    if (cfg.customIcons) cfg.global = { ...cfg.global, customIcons: Object.fromEntries(cfg.customIcons.map((id) => [id, CUSTOM_ICONS[id]])) };
 
     const frame = document.createElement("iframe");
     frame.src = PI;
@@ -750,12 +919,16 @@
       setTimeout(() => {
         const h = doc.getElementById("mainWrapper").getBoundingClientRect().bottom + 6;
         // Scaled by cfg.zoom if given, and down only when the panel would otherwise run off its slide (cfg.maxHeight,
-        // in slide pixels).
-        const zoom = Math.min(cfg.zoom || PI_ZOOM, (cfg.maxHeight || Infinity) / h);
+        // in slide pixels). With cfg.fixedZoom ([full, demo]), it's always that size and maxHeight tall, whatever it
+        // shows - for an animation whose frames change how tall it is (the zoom's chosen to fit the tallest).
+        const fixed = cfg.fixedZoom?.[DEMO ? 1 : 0];
+        const zoom = Math.min(fixed || cfg.zoom || PI_ZOOM, (cfg.maxHeight || Infinity) / h);
+        const height = fixed ? Math.max(h, cfg.maxHeight / zoom) : h;
         frame.style.transform = `scale(${zoom})`;
-        frame.style.height = h + "px";
+        frame.style.height = height + "px";
         box.style.width = PI_WIDTH * zoom + "px";
-        box.style.height = h * zoom + "px";
+        box.style.height = height * zoom + "px";
+        box.dispatchEvent(new CustomEvent("pi-ready", { detail: frame }));
       }, 50);
     };
   });
