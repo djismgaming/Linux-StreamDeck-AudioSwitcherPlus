@@ -47,7 +47,7 @@
     .entry-tools { display: flex; gap: 3px; }
     .entry-tools button { padding: 0 6px; font-size: 7.5pt; line-height: 15px; }
     .entry-tools button:disabled { opacity: .35; cursor: default; background: #4a4a4a; }
-    /* The key's Off color, beside its first device's On color. */
+    /* The key's Off color and Off background, beside its first device's On color and On background. */
     .off-color { display: flex; align-items: center; gap: 6px; margin-left: 8px; }
     .off-color > label { color: var(--muted); font-size: 8.5pt; white-space: nowrap; }
     /* "+ Add device", under a line, at the section's left edge - as are the hints under it. */
@@ -273,18 +273,25 @@
 
         <!-- Each of the key's devices - in Both, an output with its input - with its icon (see renderDeviceEntries). -->
         <div id="deviceEntries"></div>
-        <!-- The key's Off color, which renderDeviceEntries moves in beside its first device's On color. -->
+        <!-- The key's Off color and Off background, which renderDeviceEntries moves in beside its first device's On
+             color and On background. -->
         <div class="hidden">
           <span class="off-color" id="offColor">
             <label for="iconDarkColor">Off color</label>
             <input type="color" id="iconDarkColor" onchange="updateIconColor('iconDarkColor');" />
             <button class="link" onclick="resetIconColor('iconDarkColor');">Reset</button>
           </span>
+          <span class="off-color" id="offBackgroundControls">
+            <label for="offBackground">Off background</label>
+            <input type="color" id="offBackground" onchange="updateIconColor('offBackground');" />
+            <button class="link" onclick="resetIconColor('offBackground');">Reset</button>
+          </span>
         </div>
         <div class="group add-device"><button onclick="addDevice();">+ Add device</button></div>
         <div class="hint add-device-hint">With one device, the key switches to it. With two, each press switches to the other; with more, to the next one down, going round. A device with nothing plugged in is skipped. The key shows the active device - or, while none is, the first one, dimmed.</div>
-        <div class="hint add-device-hint">Leave an On color untouched to keep the icon's own.</div>
-        <div class="hint add-device-hint" id="offColorHint">Off color, beside the first device's On color, is what the key dims that device's icon to while none of its devices is active. A custom icon is shown dimmed instead, so there's none to pick for one.</div>
+        <div class="hint add-device-hint">Leave an On color untouched to keep the icon's own colors. An On color tints the icon, keeping its light and dark: a built-in icon takes the color itself, and a photo or a logo in several colors keeps its detail in it.</div>
+        <div class="hint add-device-hint">Off color, beside the first device's On color, is what the key dims that device's icon to while none of its devices is active. A custom icon left in its own colors is shown dimmed instead.</div>
+        <div class="hint add-device-hint">On background, under each device's On color, fills the key around its icon while that device is active - and Off background, beside the first device's, while none is. The icon looks just as it does without one: holes in it stay black. Leave it untouched for none (black).</div>
 
         <div class="group">
           <div class="check">
@@ -296,7 +303,7 @@
             <input id="overrideDeviceColors" type="checkbox" onchange="updateOverride(this, 'color');" />
             <label for="overrideDeviceColors">Override <b>this button</b> colors</label>
           </div>
-          <div class="hint check-hint">The same for its colors. Its Off color is always its own.</div>
+          <div class="hint check-hint">The same for its colors and backgrounds. Its Off color and Off background are always its own.</div>
           <div class="check">
             <input id="hideUnavailable" type="checkbox" onchange="updateHideUnavailable();" />
             <label for="hideUnavailable">Hide disabled and unplugged devices</label>
@@ -372,7 +379,7 @@
               <button class="link" onclick="resetIconColor('iconColor');">Reset</button>
             </div>
           </div>
-          <div class="hint">Leave the color untouched to keep the icon's own. The icon and bar dim while the device is muted.</div>
+          <div class="hint">Leave the color untouched to keep the icon's own. A color tints the icon, keeping its light and dark: a built-in icon takes the color itself, and a photo or a logo in several colors keeps its detail in it. The icon and bar dim while the device is muted.</div>
           <div class="check">
             <input id="dialOverrideDeviceIcons" type="checkbox" onchange="updateOverride(this, 'icon');" />
             <label for="dialOverrideDeviceIcons">Override <b>this dial</b> device icons</label>
@@ -510,9 +517,10 @@
     }
 
     // The key's devices as this panel shows them, each with its controls (see renderDeviceEntries), and the key's Off
-    // color, moved in beside the first one's On color each time they're drawn.
+    // color and Off background, moved in beside the first one's On color and On background each time they're drawn.
     var entryViews = [],
-      offColorControls;
+      offColorControls,
+      offBackgroundControls;
 
     function el(tag, props, ...children) {
       const element = Object.assign(document.createElement(tag), props || {});
@@ -523,7 +531,6 @@
     function row(label, ...controls) {
       return el('div', { className: 'row' }, el('label', { textContent: label }), el('div', { className: 'ctl' }, ...controls));
     }
-
     // Each of the key's devices: its device (in Both, its output and input), and its icon and color - headed, with
     // buttons that move it up and down the list or remove it, once there's more than one.
     function renderDeviceEntries() {
@@ -537,9 +544,11 @@
           // Why an image couldn't be added as a custom icon (see renderIconProblem).
           problem: el('div', { className: 'icon-problem hidden' }),
           color: el('input', { type: 'color' }),
+          background: el('input', { type: 'color' }),
         };
         view.target = entryTarget(index, view);
         view.color.onchange = () => chooseIcon(view.target, 'color', view.color.value);
+        view.background.onchange = () => chooseIcon(view.target, 'background', view.background.value);
         const tool = (text, title, onclick, disabled) => el('button', { type: 'button', textContent: text, title, onclick, disabled });
         view.element = el('div', { className: 'entry' });
         if (count > 1) {
@@ -555,11 +564,19 @@
         view.element.append(row('Icon', view.picker));
         view.element.append(view.problem);
         // Its color while it's active - and beside the first device's, the key's Off color, which that device's icon is
-        // dimmed to while none is. The row's hidden for a custom icon (see renderIconPicker), which neither applies to.
+        // dimmed to while none is (a custom icon left in its own colors is dimmed instead).
         view.colorRow = row('On color', view.color,
           el('button', { className: 'link', textContent: 'Reset', onclick: () => chooseIcon(view.target, 'color', '') }));
         if (index === 0) view.colorRow.lastChild.append(offColorControls = offColorControls || document.getElementById('offColor'));
-        view.element.append(view.colorRow);
+        // Under it, the key's background while it's active - and beside the first device's, the key's Off background,
+        // while none is.
+        view.backgroundRow = row('On background', view.background,
+          el('button', { className: 'link', textContent: 'Reset', onclick: () => chooseIcon(view.target, 'background', '') }));
+        if (index === 0) {
+          offBackgroundControls = offBackgroundControls || document.getElementById('offBackgroundControls');
+          view.backgroundRow.lastChild.append(offBackgroundControls);
+        }
+        view.element.append(view.colorRow, view.backgroundRow);
         return view;
       });
       document.getElementById('deviceEntries').replaceChildren(...entryViews.map(view => view.element));
@@ -826,10 +843,12 @@
 
     // A key's or dial's icon and its color are each its own or its devices', as its two override checkboxes say - each
     // with the setting it's saved in, the dial's setting holding its own (a key keeps its own with each device), and
-    // its checkboxes (a key's, then the dial's).
+    // its checkboxes (a key's, then the dial's). A key's background goes with its colors, under the same checkbox; the
+    // dial has none.
     const ICON_FIELDS = {
       icon: { setting: 'overrideDeviceIcons', dialOwn: 'icon', checkboxes: ['overrideDeviceIcons', 'dialOverrideDeviceIcons'] },
       color: { setting: 'overrideDeviceColors', dialOwn: 'iconColor', checkboxes: ['overrideDeviceColors', 'dialOverrideDeviceColors'] },
+      background: { setting: 'overrideDeviceColors', checkboxes: [] },
     };
 
     // Ticked, the key or dial picks its own; unticked, its pickers pick its devices', kept in the global settings and
@@ -842,9 +861,11 @@
 
     function updateOverride(checkbox, field) {
       settings[ICON_FIELDS[field].setting] = checkbox.checked;
-      // A key's own icons (or colors) carry over to those of its devices that have none picked yet, so it keeps its
-      // look - and they show it everywhere. (The dial's own isn't any one device's.)
-      if (!checkbox.checked && !isVolumeAction) carryOver(field);
+      // A key's own icons (or colors and backgrounds) carry over to those of its devices that have none picked yet, so
+      // it keeps its look - and they show it everywhere. (The dial's own isn't any one device's.)
+      if (!checkbox.checked && !isVolumeAction) {
+        for (const each of Object.keys(ICON_FIELDS)) if (ICON_FIELDS[each].setting === ICON_FIELDS[field].setting) carryOver(each);
+      }
       setupForIcons();
       saveSettings();
     }
@@ -864,16 +885,18 @@
       send("setGlobalSettings", globalSettings);
     }
 
-    // Whether a device has an icon (or color) picked - not a custom icon that's been removed since. An empty color is
-    // picked too: the icon's own, rather than each key's.
+    // Whether a device has an icon (or color, or background) picked - not a custom icon that's been removed since. An
+    // empty color is picked too: the icon's own, rather than each key's - and an empty background, none.
     function isPicked(entry, field) {
-      return field === 'icon' ? !!(entry && iconExists(entry.icon)) : typeof (entry && entry.color) == 'string';
+      return field === 'icon' ? !!(entry && iconExists(entry.icon)) : typeof (entry && entry[field]) == 'string';
     }
 
     // Icons people add themselves (see addCustomIcon), kept in the global settings under "customIcons" by ID - each
-    // starting "custom-" - as { name, png }: a CUSTOM_ICON_SIZE pixel PNG (base64, no "data:" prefix), always shown in
-    // its own colors. Every icon picker lists them, after the built-in icons. Mirrors customIcon() in the Node plugin's
-    // device-icons.ts and CustomIcons in DeviceIcons.h.
+    // starting "custom-" - as { name, png }: a CUSTOM_ICON_SIZE pixel PNG (base64, no "data:" prefix). Like the built-in
+    // icons, one is tinted by an On or Off color, keeping its light and dark, and in its own colors without one - but
+    // dimmed, rather than in the Off color, while a key showing it in its own colors is off. Every icon picker lists
+    // them, after the built-in icons. Mirrors customIcon() in the Node plugin's device-icons.ts and CustomIcons in
+    // DeviceIcons.h.
     const CUSTOM_ICON_SIZE = 144;
 
     function customIcons() {
@@ -937,8 +960,8 @@
     function iconTargets() {
       if (!isVolumeAction) return entryViews.map(view => view.target);
       return [{ picker: document.getElementById('dialIconPicker'), colorInput: document.getElementById('iconColor'),
-        problem: document.getElementById('dialIconProblem'), colorRow: () => document.getElementById('dialColorRow'),
-        device: iconDevice, own: field => settings[ICON_FIELDS[field].dialOwn],
+        problem: document.getElementById('dialIconProblem'),
+        device: iconDevice, own: field => ICON_FIELDS[field].dialOwn && settings[ICON_FIELDS[field].dialOwn],
         setOwn: (field, value) => { settings[ICON_FIELDS[field].dialOwn] = value; },
         fallback: currentDirection() === 'input' ? 'mic' : 'speaker', index: 0 }];
     }
@@ -947,7 +970,7 @@
     // picker is in iconTargets().)
     function entryTarget(index, view) {
       const entry = () => settings.devices[index];
-      return { picker: view.picker, colorInput: view.color, problem: view.problem, colorRow: () => view.colorRow,
+      return { picker: view.picker, colorInput: view.color, backgroundInput: view.background, problem: view.problem,
         device: () => entry().device, own: field => entry()[field], setOwn: (field, value) => { entry()[field] = value; },
         fallback: 'headphones', index };
     }
@@ -1013,9 +1036,6 @@
       picker.appendChild(el('button', { type: 'button', className: 'add', textContent: '+', title: 'Add an icon of your own',
         onclick: () => pickCustomIconFile(target) }));
       renderIconProblem(target);
-      // A custom icon keeps its own colors, so there's no color to pick while one's shown. (A key shows it dimmed while
-      // it's off, rather than in its Off color - see showOffColor.)
-      target.colorRow().classList.toggle('hidden', !!customIcon(selectedIcon));
     }
 
     // An icon picker's option: the icon on a key-like plate, ringed while it's the one picked.
@@ -1061,8 +1081,8 @@
     }
 
     // Adds an image as a custom icon - fitted into a CUSTOM_ICON_SIZE pixel square, keeping its shape, and kept as a
-    // PNG so it doesn't depend on the file staying where it is - and picks it for `target`. It's shown in its own
-    // colors. If it can't be added, says why under the picker.
+    // PNG so it doesn't depend on the file staying where it is - and picks it for `target`. If it can't be added, says
+    // why under the picker.
     //
     // Stream Deck's file dialog doesn't hand over a file the panel can read: the "file" it gives is named with the
     // picked file's whole path, URL-encoded ("C%3A%2FUsers%2F..."), and reading it fails. So when it can't be read
@@ -1186,18 +1206,6 @@
       if (isVolumeAction) fillIconDeviceList();
       for (const target of iconTargets()) renderIconPicker(target);
       applyIconColorInputs();
-      showOffColor();
-    }
-
-    // A key's Off color is what its first device's icon is drawn in while none of its devices is active - unless that's
-    // a custom icon, which is shown dimmed instead, so there's no Off color to pick. It sits in that device's On color
-    // row, hidden along with it (see renderIconPicker); this hides its hint too. Mirrors drawKey() in the Node plugin's
-    // apply-icon.ts and DrawKey() in AudioSwitcherStreamDeckPlugin.cpp.
-    function showOffColor() {
-      if (isVolumeAction) return;
-      const first = iconTargets()[0];
-      const custom = !!first && !!customIcon(iconChoice(first).icon);
-      document.getElementById('offColorHint').classList.toggle('hidden', custom);
     }
 
     // The dial's "Icon for" list: the devices listed in its direction (see isListed) but those it ignores, starting on
@@ -1238,17 +1246,24 @@
 
     // Fallback swatches shown when no color has been explicitly chosen yet; leaving a color
     // untouched keeps the setting empty, so the plugin uses the icon file's own original color
-    // (or, for a key's Off color, grey).
+    // (or, for a key's Off color, grey; for its backgrounds, none - the key's black).
     const ICON_COLOR_DEFAULT = '#ffffff';
     const OFF_COLOR_DEFAULT = '#606060';
+    const BACKGROUND_DEFAULT = '#000000';
 
     function applyIconColorInputs() {
-      for (const target of iconTargets()) target.colorInput.value = iconChoice(target).color || ICON_COLOR_DEFAULT;
+      for (const target of iconTargets()) {
+        const choice = iconChoice(target);
+        target.colorInput.value = choice.color || ICON_COLOR_DEFAULT;
+        if (target.backgroundInput) target.backgroundInput.value = choice.background || BACKGROUND_DEFAULT;
+      }
       document.getElementById('iconDarkColor').value = settings.iconDarkColor || OFF_COLOR_DEFAULT;
+      document.getElementById('offBackground').value = settings.offBackground || BACKGROUND_DEFAULT;
     }
 
     // The dial's color, which goes wherever its picker's icon does (see chooseIcon), or a key's Off color
-    // ("iconDarkColor"), which is always its own. (A key's devices' colors are set from their own inputs.)
+    // ("iconDarkColor") or Off background ("offBackground"), which are always its own. (A key's devices' colors and
+    // backgrounds are set from their own inputs.)
     function setIconColor(inputId, value) {
       const target = iconTargets().find(target => target.colorInput.id === inputId);
       if (target) {

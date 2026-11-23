@@ -36,13 +36,14 @@ export function overridesDeviceIcons(settings: IconSettings): boolean {
 	return settings.overrideDeviceIcons === true;
 }
 
-/** Likewise for its colors (a key's Off color is always its own). */
+/** Likewise for its colors and backgrounds (a key's Off color and Off background are always its own). */
 export function overridesDeviceColors(settings: IconSettings): boolean {
 	return settings.overrideDeviceColors === true;
 }
 
 /**
- * The icon and color a key or dial shows for a device: its own, or - for each it doesn't override - the one picked for
+ * The icon and color a key or dial shows for a device, and the background a key shows around it while it's active:
+ * its own, or - for each it doesn't override - the one picked for
  * the device. Until an icon is, the device's default (see defaultDeviceIcon()), shared by every key and dial; until a
  * color is, still its own. A custom icon that's been removed counts as none. Mirrors ChooseIcon() in DeviceIcons.cpp
  * and iconChoice() in the property inspector.
@@ -55,7 +56,9 @@ export function iconFor(settings: IconSettings, device: AudioDeviceInfo | undefi
 	return {
 		icon: overridesDeviceIcons(settings) ? ownIcon : pickedIcon || (device && defaultDeviceIcon(device)) || ownIcon,
 		// An empty color is picked too: the icon's own, rather than each key's.
-		color: overridesDeviceColors(settings) || typeof picked?.color !== "string" ? own.color : picked.color
+		color: overridesDeviceColors(settings) || typeof picked?.color !== "string" ? own.color : picked.color,
+		// Likewise a background, which goes with the color.
+		background: overridesDeviceColors(settings) || typeof picked?.background !== "string" ? own.background : picked.background
 	};
 }
 

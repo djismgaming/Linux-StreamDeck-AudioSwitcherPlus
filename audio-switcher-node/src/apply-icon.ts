@@ -3,6 +3,7 @@ import streamDeck from "@elgato/streamdeck";
 import { customIcon, iconFor } from "./device-icons";
 import { IS_DEMO, switchesLeft } from "./edition";
 import { iconImage } from "./icon-image";
+import { backgroundPngDataUri } from "./png-recolor";
 import type { ButtonSettings } from "./types";
 
 // What a device shows with no icon of its own (see iconFor()), and a key's Off color until one's picked.
@@ -35,22 +36,27 @@ export function forgetDrawn(actionId: string): void {
 /**
  * Draws a key as one of its devices - its `index`th - lit in its color while it's `active`, or dimmed in the key's
  * Off color (grey until one's picked). The device's icon and the color the key doesn't override are the ones picked
- * for that device (see device-icons.ts), or the key's own until one is; an empty color keeps the icon's own. A custom
- * icon doesn't take the Off color: off, it's shown as it is when lit, dimmed. Sent for every state, since the key
- * doesn't use them. Mirrors DrawKey() in AudioSwitcherStreamDeckPlugin.cpp.
+ * for that device (see device-icons.ts), or the key's own until one is; an empty color keeps the icon's own colors.
+ * A custom icon left in its own colors (no On color) doesn't take the Off color - it could be a photo or a logo in
+ * several colors, which the Off color would tint grey: off, it's shown as it is when lit, dimmed, so it keeps its
+ * colors. Around the icon is the device's background while it's active (picked like its color), or while none is the
+ * key's Off background - if it has one. Sent for every state, since the key doesn't use them. Mirrors DrawKey() in
+ * AudioSwitcherStreamDeckPlugin.cpp.
  */
 export function drawKey(action: KeyAction<ButtonSettings>, settings: ButtonSettings, index: number, active: boolean): void {
 	const entry = settings.devices?.[index];
-	const choice = iconFor(settings, entry?.device, { icon: entry?.icon, color: entry?.color });
+	const choice = iconFor(settings, entry?.device, { icon: entry?.icon, color: entry?.color, background: entry?.background });
 	const iconId = choice.icon || FALLBACK_ICON;
-	const custom = customIcon(iconId);
-	const dim = !active && !!custom;
-	const color = active || custom ? choice.color : settings.iconDarkColor || DEFAULT_OFF_COLOR;
-	const key = JSON.stringify([iconId, color, dim, IS_DEMO && switchesLeft(settings)]);
+	const ownColors = !!customIcon(iconId) && !choice.color;
+	const dim = !active && ownColors;
+	const color = active || ownColors ? choice.color : settings.iconDarkColor || DEFAULT_OFF_COLOR;
+	const background = active ? choice.background : settings.offBackground;
+	const key = JSON.stringify([iconId, color, dim, background, IS_DEMO && switchesLeft(settings)]);
 	if (drawn.get(action.id) === key) return;
 
-	const png = iconImage(iconId, color, dim);
-	if (!png) return;
+	const icon = iconImage(iconId, color, dim);
+	if (!icon) return;
+	const png = backgroundPngDataUri(icon, background);
 	drawn.set(action.id, key);
 	action.setImage(IS_DEMO ? withDemoCounter(png, settings) : png).catch((error) => streamDeck.logger.error("Failed to set image", error));
 }

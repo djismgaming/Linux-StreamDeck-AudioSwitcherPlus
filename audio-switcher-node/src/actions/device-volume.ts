@@ -88,7 +88,7 @@ function volumeStep(settings: DialSettings): number {
 
 /**
  * The dial's icon: its own, or - for the icon and the color it doesn't override - the ones picked for its device, once
- * they are. Recolored if a color's chosen (but a custom icon is always in its own colors); a speaker for outputs and
+ * they are. Recolored if a color's chosen - a custom icon too - or in its own colors if not; a speaker for outputs and
  * a mic for inputs if no icon is picked.
  */
 function dialIcon(settings: DialSettings, device: AudioDeviceInfo | undefined): string | undefined {

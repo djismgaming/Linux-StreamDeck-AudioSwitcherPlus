@@ -93,13 +93,22 @@ Custom icons
 [ ] The + at the end of an icon picker opens a file dialog (check this first: it's the one part a browser test
     can't show works inside Stream Deck). Picking a PNG, a JPEG and an SVG each adds it as a tile, picked for
     that device, and it shows on the key and the dial.
-[ ] A custom icon keeps its own colors - a photo, a multi-color logo and a one-color icon alike - on the key, the
-    dial and in the picker. There's no On color (the dial's Color) or Recolor box while one's picked; picking a
-    built-in icon brings the color back.
-[ ] Off: with none of the key's devices active, a first device with a custom icon shows it dimmed, never in the
-    Off color - and the first device's On color row, with the Off color beside it, is hidden while it has a custom
-    icon. Picking a built-in icon for it brings the row back.
-[ ] A custom icon added in an earlier test build with Recolor ticked now shows in its own colors.
+[ ] A custom icon has an On color (the dial's Color) like a built-in one, which tints it: a photo or a multi-color
+    logo (Custom_Icons/test_icons/test-controller-color.png) keeps its detail in the color on the key and the dial,
+    its brightest part in the color itself; a one-color icon on transparency, white or black alike
+    (test-tv-mono.png), shows all in the color. Untouched or Reset, it keeps its own colors.
+[ ] Built-in icons look as they did before tinting: all in the On color, and in the Off color while off.
+[ ] Backgrounds: each device's On background (under its On color) fills the key around its icon while that device
+    is active - a different one per device on a key with two - and the key's Off background (beside the first
+    device's) while none is - with a built-in icon, a custom one tinted, and one in its own colors (dimmed, off).
+    Unticked "Override this button colors", a device's On background shows on every key with that device; ticked,
+    the key keeps its own, and unticking carries them over to its devices. The icon's colors don't change
+    with it: holes in the icon (the speaker's cones, the earbuds' lines) stay black, and a dimmed custom icon
+    doesn't take on the background's color. Reset goes back to black. It stays after restarting Stream Deck, on
+    both plugins.
+[ ] Off: with none of the key's devices active, a first device with a tinted custom icon shows it tinted in the Off
+    color, keeping its detail; one left in its own colors shows dimmed instead. The Off color stays beside the
+    first device's On color either way.
 [ ] The custom icons show in every key's and the dial's picker, and on the dial's picking screen.
 [ ] ✕ on a custom icon removes it everywhere; a device it was picked for goes back to its default icon, on every
     key and dial.
@@ -144,7 +153,8 @@ Features
 --------
 
 [x] User custom icons - the + in every icon picker adds an image (kept as a 144px PNG in the global settings,
-    under "customIcons"), always in its own colors; off, a custom icon is dimmed. See "Custom icons" in the
+    under "customIcons"), tinted by the On and Off colors like the built-in icons, keeping its detail, or left in
+    its own colors (and dimmed when off). See "Custom icons" in the
     testing list above, and "Your own icons" in audio-switcher-exe/README.md. (Both versions.)
 
 

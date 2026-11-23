@@ -42,6 +42,9 @@ DeviceIcons DeviceIconsFromGlobalSettings(const nlohmann::json& settings) {
     if (entry.contains("color") && entry.at("color").is_string()) {
       icon.color = entry.at("color").get<std::string>();
     }
+    if (entry.contains("background") && entry.at("background").is_string()) {
+      icon.background = entry.at("background").get<std::string>();
+    }
     icons.emplace(key, icon);
   }
   return icons;
@@ -109,6 +112,10 @@ IconChoice ChooseIcon(
   // An empty color is picked too: the icon's own, rather than each key's.
   if (picked && !overrideColor && picked->color) {
     own.color = *picked->color;
+  }
+  // Likewise a background, which goes with the color.
+  if (picked && !overrideColor && picked->background) {
+    own.background = *picked->background;
   }
   return own;
 }

@@ -5,8 +5,9 @@
 <title>Audio Switcher Gallery</title>
 <!-- Source for the Marketplace gallery PNGs (1920x960) and the app icon (288x288). Render with render.ps1;
      each slide is selected by URL hash (#thumbnail, the listing card; #1..#8, the gallery; #icon). Key images are the plugin's own icons from
-     shared/AudioDevicesIcons, recolored with a CSS mask the same way png-recolor.ts does (keep alpha, replace
-     RGB) - and on slide 1, an icon of your own, drawn in the page (CUSTOM_ICONS). The settings panels are the
+     shared/AudioDevicesIcons, recolored with a CSS mask (keep alpha, replace RGB) - for these white icons, the same
+     as png-recolor.ts's tint - and on slide 1, an icon of your own, drawn in the page (CUSTOM_ICONS), in its own
+     colors. The settings panels are the
      real shared/propertyinspector/index.html, fed fake device data, so they stay true to the plugin when the PI
      changes. Device names are generic Windows ones, not real products.
      With ?demo, every slide gets a demo badge, the settings panels run as the demo, and the icon gets a DEMO
@@ -697,7 +698,8 @@
   const icon = (id) => `url(${ICONS}${id}.png)`;
 
   // Icons of your own, as the plugin keeps them (customIcons in the global settings - see addCustomIcon in the
-  // property inspector): a 144-pixel PNG, always shown in its own colors, and dimmed on a key while it's off. Drawn
+  // property inspector): a 144-pixel PNG, shown here in its own colors (no color's picked for it), and so dimmed on a
+  // key while it's off. Drawn
   // here rather than kept as files: a made-up wooden bookshelf speaker, filling the same part of the square as the
   // built-in icons do.
   function drawnIcon(draw) {

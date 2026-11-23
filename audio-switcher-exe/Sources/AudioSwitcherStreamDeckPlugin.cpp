@@ -388,10 +388,15 @@ void PngWriteCallback(void* context, void* data, int size) {
   out->append(reinterpret_cast<const char*>(data), static_cast<size_t>(size));
 }
 
-// Replaces the RGB of every pixel with `color`, leaving alpha untouched -
-// the icons are monochrome silhouettes, so this recolors the shape while
-// preserving its edge antialiasing.
-std::string RecolorPngAsBase64(
+// Tints an icon with `color`, keeping its light and dark: each pixel takes
+// the color as bright as the pixel is, the icon's brightest part in the color
+// itself - so a built-in icon, a white silhouette, takes the color exactly,
+// and a custom icon in several colors, or a photo, keeps its detail in the
+// one color. Alpha is left untouched, so edges stay smooth. An icon that's
+// all black has no light to keep, so it takes the color all over (or it
+// would stay black, and be lost on a black key). Matches tintPngToDataUri()
+// in the Node plugin's png-recolor.ts.
+std::string TintPngAsBase64(
   const std::vector<unsigned char>& pngBytes,
   const RGB& color) {
   int width = 0, height = 0, sourceChannels = 0;
@@ -407,17 +412,33 @@ std::string RecolorPngAsBase64(
   }
 
   const auto pixelCount = static_cast<size_t>(width) * height;
+  const auto brightness = [pixels](const size_t i) {
+    return 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1]
+      + 0.114 * pixels[i * 4 + 2];
+  };
+  // Its brightest part that's more than faintly there - a nearly transparent
+  // pixel's color can be anything.
+  double brightest = 0;
   for (size_t i = 0; i < pixelCount; ++i) {
-    pixels[i * 4 + 0] = color.r;
-    pixels[i * 4 + 1] = color.g;
-    pixels[i * 4 + 2] = color.b;
+    if (pixels[i * 4 + 3] >= 128) {
+      brightest = (std::max)(brightest, brightness(i));
+    }
+  }
+  for (size_t i = 0; i < pixelCount; ++i) {
+    const auto level
+      = brightest > 0 ? (std::min)(1.0, brightness(i) / brightest) : 1.0;
+    pixels[i * 4 + 0]
+      = static_cast<unsigned char>(std::lround(color.r * level));
+    pixels[i * 4 + 1]
+      = static_cast<unsigned char>(std::lround(color.g * level));
+    pixels[i * 4 + 2]
+      = static_cast<unsigned char>(std::lround(color.b * level));
   }
 
   std::string pngOut;
   stbi_write_png_to_func(
     &PngWriteCallback, &pngOut, width, height, 4, pixels, width * 4);
   stbi_image_free(pixels);
-
   return websocketpp::base64_encode(
     reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
 }
@@ -497,6 +518,92 @@ std::string ShrinkPngDataUri(const std::string& dataUri, const int size) {
     4,
     pixels.data(),
     outWidth * 4);
+  return std::string {PNG_DATA_URI_PREFIX}
+    + websocketpp::base64_encode(
+      reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
+}
+
+// A PNG data URI on `color`, which fills the key around the icon - for a
+// key's background. Only what's outside the icon's outline takes the color:
+// whatever isn't solid that can be reached from the image's edge through more
+// of the same. A hole inside the icon, such as a cut-out detail, stays black,
+// as on a plain key, so the icon looks just as it does without a background -
+// only its outline's soft edge blends into the color. One that can't be read
+// is left as it is. Matches backgroundPngDataUri() in the Node plugin's
+// png-recolor.ts.
+std::string BackgroundPngDataUri(const std::string& dataUri, const RGB& color) {
+  if (!dataUri.starts_with(PNG_DATA_URI_PREFIX)) {
+    return dataUri;
+  }
+  const auto png
+    = websocketpp::base64_decode(dataUri.substr(PNG_DATA_URI_PREFIX.size()));
+  int width = 0, height = 0, sourceChannels = 0;
+  unsigned char* pixels = stbi_load_from_memory(
+    reinterpret_cast<const unsigned char*>(png.data()),
+    static_cast<int>(png.size()),
+    &width,
+    &height,
+    &sourceChannels,
+    4);
+  if (!pixels) {
+    return dataUri;
+  }
+  const auto pixelCount = static_cast<size_t>(width) * height;
+  std::vector<unsigned char> outside(pixelCount);
+  std::vector<size_t> pending;
+  const auto visit = [&](const int x, const int y) {
+    const auto p = static_cast<size_t>(y) * width + x;
+    if (outside[p] || pixels[p * 4 + 3] == 255) {
+      return;
+    }
+    outside[p] = 1;
+    pending.push_back(p);
+  };
+  for (int x = 0; x < width; ++x) {
+    visit(x, 0);
+    visit(x, height - 1);
+  }
+  for (int y = 0; y < height; ++y) {
+    visit(0, y);
+    visit(width - 1, y);
+  }
+  while (!pending.empty()) {
+    const auto p = pending.back();
+    pending.pop_back();
+    const auto x = static_cast<int>(p % width);
+    const auto y = static_cast<int>(p / width);
+    if (x > 0) {
+      visit(x - 1, y);
+    }
+    if (x < width - 1) {
+      visit(x + 1, y);
+    }
+    if (y > 0) {
+      visit(x, y - 1);
+    }
+    if (y < height - 1) {
+      visit(x, y + 1);
+    }
+  }
+
+  const auto over = [](const int value, const int alpha, const int behind) {
+    return static_cast<unsigned char>(
+      std::lround((value * alpha + behind * (255 - alpha)) / 255.0));
+  };
+  for (size_t i = 0; i < pixelCount; ++i) {
+    auto* pixel = pixels + i * 4;
+    // Inside the icon, what's behind it is the key's black.
+    const RGB behind = outside[i] ? color : RGB {0, 0, 0};
+    pixel[0] = over(pixel[0], pixel[3], behind.r);
+    pixel[1] = over(pixel[1], pixel[3], behind.g);
+    pixel[2] = over(pixel[2], pixel[3], behind.b);
+    pixel[3] = 255;
+  }
+
+  std::string pngOut;
+  stbi_write_png_to_func(
+    &PngWriteCallback, &pngOut, width, height, 4, pixels, width * 4);
+  stbi_image_free(pixels);
   return std::string {PNG_DATA_URI_PREFIX}
     + websocketpp::base64_encode(
       reinterpret_cast<const unsigned char*>(pngOut.data()), pngOut.size());
@@ -1012,7 +1119,7 @@ void AudioSwitcherStreamDeckPlugin::FillButtonDeviceInfo(
 }
 
 namespace {
-// The icon as a base64 PNG, recolored unless `hexColor` is empty; empty if
+// The icon as a base64 PNG, tinted unless `hexColor` is empty; empty if
 // there's no such icon.
 std::string IconAsBase64(
   const std::string& iconsDirectory,
@@ -1024,14 +1131,15 @@ std::string IconAsBase64(
   }
 
   const auto color = ParseHexColor(hexColor);
-  return color ? RecolorPngAsBase64(ReadFileBytes(*file), *color)
+  return color ? TintPngAsBase64(ReadFileBytes(*file), *color)
                : ReadFileAsBase64(*file);
 }
 
-// A PNG as base64 with every pixel `opacity` times as opaque - for a custom
-// icon shown as off, which on a key's black background looks dimmed.
-// Empty if it can't be read. Matches dimPngToDataUri() in the Node plugin's
-// png-recolor.ts.
+// A PNG as base64 with every pixel `opacity` times as bright - for a custom
+// icon shown as off: dimmed as it would look that opaque on a key's black,
+// but staying as solid as it was, so a key's background doesn't show through
+// it. Empty if it can't be read. Matches dimPngToDataUri() in the Node
+// plugin's png-recolor.ts.
 std::string DimPngAsBase64(
   const std::vector<unsigned char>& pngBytes,
   const double opacity) {
@@ -1048,8 +1156,10 @@ std::string DimPngAsBase64(
   }
   const auto pixelCount = static_cast<size_t>(width) * height;
   for (size_t i = 0; i < pixelCount; ++i) {
-    pixels[i * 4 + 3]
-      = static_cast<unsigned char>(std::lround(pixels[i * 4 + 3] * opacity));
+    for (size_t channel = 0; channel < 3; ++channel) {
+      auto& value = pixels[i * 4 + channel];
+      value = static_cast<unsigned char>(std::lround(value * opacity));
+    }
   }
   std::string pngOut;
   stbi_write_png_to_func(
@@ -1141,11 +1251,12 @@ std::optional<CustomIcon> AudioSwitcherStreamDeckPlugin::CustomIconFor(
   return it->second;
 }
 
-// An icon as a data URI, for a key or the dial: a built-in one (from
-// AudioDevicesIcons/) recolored with `hexColor` - empty keeps its own white -
-// or a custom one (see CustomIcon) as it is, in its own colors, and with
-// `dim`, dimmed. Empty if there's no such icon, or it can't be read. Mirrors
-// iconImage() in the Node plugin's icon-image.ts.
+// An icon as a data URI, for a key or the dial, tinted with `hexColor` (see
+// TintPngAsBase64()) - or with an empty one, in its own colors: a built-in
+// one (from AudioDevicesIcons/, white) or a custom one (see CustomIcon). With
+// `dim`, a custom one is instead dimmed, in its own colors. Empty if there's
+// no such icon, or it can't be read. Mirrors iconImage() in the Node plugin's
+// icon-image.ts.
 std::string AudioSwitcherStreamDeckPlugin::IconImage(
   const std::string& iconID,
   const std::string& hexColor,
@@ -1153,8 +1264,11 @@ std::string AudioSwitcherStreamDeckPlugin::IconImage(
   std::string base64;
   if (const auto custom = CustomIconFor(iconID)) {
     base64 = custom->png;
-    if (dim && !base64.empty()) {
+    const auto color = ParseHexColor(hexColor);
+    if (!base64.empty() && dim) {
       base64 = DimPngAsBase64(Base64Bytes(base64), DIMMED_OPACITY);
+    } else if (!base64.empty() && color) {
+      base64 = TintPngAsBase64(Base64Bytes(base64), *color);
     }
   } else {
     base64 = IconAsBase64(mIconsDirectory, iconID, hexColor);
@@ -1179,33 +1293,43 @@ void AudioSwitcherStreamDeckPlugin::DrawKey(const std::string& context) {
   const DeviceEntry none {};
   const auto& entry
     = index < settings.devices.size() ? settings.devices.at(index) : none;
-  // The device's icon and the color the key doesn't override are the ones
-  // picked for that device (see DeviceIcons.h) - until they are, the device's
-  // default icon and the key's own color.
+  // The device's icon and the color and background the key doesn't override
+  // are the ones picked for that device (see DeviceIcons.h) - until they are,
+  // the device's default icon and the key's own color and background.
   const auto choice = IconFor(
     DeviceIconKey(entry.device),
     DefaultDeviceIcon(entry.device),
     settings.overrideDeviceIcons,
     settings.overrideDeviceColors,
-    {entry.icon, entry.color});
+    {entry.icon, entry.color, entry.background});
   const auto iconID
     = choice.icon.empty() ? std::string {FALLBACK_ICON} : choice.icon;
-  // A custom icon doesn't take the Off color: off, it's shown as it is when
-  // lit, dimmed.
-  const auto custom = CustomIconFor(iconID);
-  const auto dim = active < 0 && custom.has_value();
-  const auto color = active >= 0 || custom ? choice.color
-    : settings.iconDarkColor.empty()       ? std::string {DEFAULT_OFF_COLOR}
-                                           : settings.iconDarkColor;
+  // A custom icon left in its own colors (no On color) doesn't take the Off
+  // color - it could be a photo or a logo in several colors, which the Off
+  // color would tint grey: off, it's shown as it is when lit, dimmed, so it
+  // keeps its colors.
+  const auto ownColors
+    = CustomIconFor(iconID).has_value() && choice.color.empty();
+  const auto dim = active < 0 && ownColors;
+  const auto color = active >= 0 || ownColors ? choice.color
+    : settings.iconDarkColor.empty()          ? std::string {DEFAULT_OFF_COLOR}
+                                              : settings.iconDarkColor;
+  // Around it, the active device's background, or with none active the key's
+  // Off background - if it has one.
+  const auto& background
+    = active >= 0 ? choice.background : settings.offBackground;
 
   // Each device change notifies more than once, so only a change is sent.
-  auto drawn = std::format("{}|{}|{}", iconID, color, dim);
+  auto drawn = std::format("{}|{}|{}|{}", iconID, color, dim, background);
   if (drawn == button.drawn) {
     return;
   }
-  const auto image = IconImage(iconID, color, dim);
+  auto image = IconImage(iconID, color, dim);
   if (image.empty()) {
     return;
+  }
+  if (const auto backgroundColor = ParseHexColor(background)) {
+    image = BackgroundPngDataUri(image, *backgroundColor);
   }
   button.drawn = std::move(drawn);
   // For every state, since the key doesn't use them.
@@ -1620,8 +1744,8 @@ std::string AudioSwitcherStreamDeckPlugin::DialIconFor(
   // Its own icon and color, or - for each it doesn't override - the device's:
   // the ones picked for it, or until they are, its default icon and the dial's
   // own color. A speaker for an output and a mic for an input if there's
-  // neither; recolored if a color's chosen (but a custom icon is always in its
-  // own colors).
+  // neither; recolored if a color's chosen - a custom icon too - or in its own
+  // colors if not.
   const auto choice = IconFor(
     deviceIconKey,
     deviceDefaultIcon,

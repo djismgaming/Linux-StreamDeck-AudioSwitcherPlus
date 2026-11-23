@@ -86,6 +86,7 @@ DeviceEntry ReadDeviceEntry(const nlohmann::json& j) {
   entry.inputLabel = ReadString(j, "inputLabel");
   entry.icon = ReadString(j, "icon");
   entry.color = ReadString(j, "color");
+  entry.background = ReadString(j, "background");
   return entry;
 }
 }// namespace
@@ -114,6 +115,7 @@ ButtonSettings ReadButtonSettings(
   }
 
   bs.iconDarkColor = ReadString(j, "iconDarkColor");
+  bs.offBackground = ReadString(j, "offBackground");
 
   if (j.contains("devices") && j.at("devices").is_array()) {
     for (const auto& entry: j.at("devices")) {
@@ -155,6 +157,9 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
     if (!entry.color.empty()) {
       saved["color"] = entry.color;
     }
+    if (!entry.background.empty()) {
+      saved["background"] = entry.background;
+    }
     devices.push_back(std::move(saved));
   }
   j = {
@@ -166,6 +171,7 @@ void to_json(nlohmann::json& j, const ButtonSettings& bs) {
     {"overrideDeviceIcons", bs.overrideDeviceIcons},
     {"overrideDeviceColors", bs.overrideDeviceColors},
     {"iconDarkColor", bs.iconDarkColor},
+    {"offBackground", bs.offBackground},
   };
 }
 

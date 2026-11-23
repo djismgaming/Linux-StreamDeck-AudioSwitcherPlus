@@ -26,6 +26,10 @@ struct DeviceIcon {
   // "#RRGGBB", or empty to use the icon file's original color; unset if none's
   // picked.
   std::optional<std::string> color;
+  // A key's background while it's showing the device active: "#RRGGBB", or
+  // empty for none; unset if none's picked. It goes with the color, under
+  // "Override this button colors".
+  std::optional<std::string> background;
 
   bool operator==(const DeviceIcon&) const = default;
 };
@@ -34,8 +38,8 @@ using DeviceIcons = std::map<std::string, DeviceIcon>;
 
 // An icon someone added themselves, kept in the plugin's global settings under
 // "customIcons" by its ID ("custom-..."): its PNG (base64, without the "data:"
-// prefix), always shown in its own colors. Mirrors CustomIcon in the Node
-// plugin's types.ts and customIcons() in the property inspector.
+// prefix). Mirrors CustomIcon in the Node plugin's types.ts and customIcons()
+// in the property inspector.
 struct CustomIcon {
   std::string png;
 
@@ -50,6 +54,9 @@ struct IconChoice {
   std::string icon;
   // "#RRGGBB", or empty to use the icon file's original color.
   std::string color;
+  // A key's background while the device's active: "#RRGGBB", or empty for
+  // none.
+  std::string background;
 };
 
 // The icon a device shows until one's picked for it, the same on every key and

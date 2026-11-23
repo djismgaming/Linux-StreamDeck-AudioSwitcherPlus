@@ -41,9 +41,11 @@ export type DeviceEntry = {
 	// "both" only: the input that switches along with it.
 	input?: AudioDeviceInfo;
 	inputLabel?: string;
-	// The key's own icon and color for it - see overridesDeviceIcons() and overridesDeviceColors().
+	// The key's own icon, color and background (while it's active) for it - see overridesDeviceIcons() and
+	// overridesDeviceColors().
 	icon?: string;
 	color?: string;
+	background?: string;
 };
 
 /** Mirrors ButtonSettings.h/.cpp - a "Switch Audio Device" key's persisted settings. */
@@ -55,12 +57,15 @@ export type ButtonSettings = {
 	matchStrategy: DeviceMatchStrategy;
 	hideUnavailable?: boolean;
 	hideDeviceType?: boolean;
-	// Whether the key shows its own icons and colors (in `devices`) rather than its devices' - see
-	// overridesDeviceIcons() and overridesDeviceColors(). Its Off color is its own either way.
+	// Whether the key shows its own icons and colors - backgrounds too - (in `devices`) rather than its devices' - see
+	// overridesDeviceIcons() and overridesDeviceColors(). Its Off color and Off background are its own either way.
 	overrideDeviceIcons?: boolean;
 	overrideDeviceColors?: boolean;
 	// The color its icon is dimmed to while none of its devices is active.
 	iconDarkColor?: string;
+	// Its background while none of its devices is active (each device has its own for while it's active): "#RRGGBB",
+	// or empty for none (black).
+	offBackground?: string;
 	// Demo only: how many times this key has switched devices - see useSwitch() in edition.ts.
 	demoSwitchesUsed?: number;
 };
@@ -101,12 +106,15 @@ export type DeviceIcon = {
 	icon?: string;
 	// "#RRGGBB", or empty to keep the icon file's own color. Unset if none's picked.
 	color?: string;
+	// A key's background while it's showing the device active: "#RRGGBB", or empty for none. Unset if none's picked.
+	// It goes with the color, under "Override this button colors".
+	background?: string;
 };
 
 /**
  * An icon someone added themselves, kept in the global settings under "customIcons" by its ID ("custom-..."): its
- * name and a PNG (base64, without the "data:" prefix), always shown in its own colors. Mirrors CustomIcon in
- * DeviceIcons.h and customIcons() in the property inspector.
+ * name and a PNG (base64, without the "data:" prefix). Mirrors CustomIcon in DeviceIcons.h and customIcons() in the
+ * property inspector.
  */
 export type CustomIcon = {
 	name?: string;

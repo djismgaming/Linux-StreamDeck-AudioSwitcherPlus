@@ -38,10 +38,12 @@ struct DeviceEntry {
   std::string inputLabel;
   // The key's own icon - the lowercase ID of an icon in AudioDevicesIcons/, a
   // custom icon's ID ("custom-...", see CustomIcon), or empty for none - and
-  // its color, "#RRGGBB" or empty to keep the icon file's own. See
+  // its color, "#RRGGBB" or empty to keep the icon file's own, and the key's
+  // background while it's active, "#RRGGBB" or empty for none. See
   // overrideDeviceIcons.
   std::string icon;
   std::string color;
+  std::string background;
 };
 
 struct ButtonSettings {
@@ -55,15 +57,18 @@ struct ButtonSettings {
   // and two are toggled between.
   std::vector<DeviceEntry> devices;
   DeviceMatchStrategy matchStrategy = DeviceMatchStrategy::Fuzzy;
-  // Whether the key shows its own icons and colors (in `devices`) rather than
-  // the ones picked for its devices (see DeviceIcons.h). Its Off color is its
-  // own either way.
+  // Whether the key shows its own icons and colors - backgrounds too - (in
+  // `devices`) rather than the ones picked for its devices (see
+  // DeviceIcons.h). Its Off color and Off background are its own either way.
   bool overrideDeviceIcons = false;
   bool overrideDeviceColors = false;
   // The color its icon is dimmed to while none of its devices is active -
-  // "#RRGGBB", or empty for grey. Recolors the icon in place rather than
+  // "#RRGGBB", or empty for grey. Tints the icon in place rather than
   // requiring separate colored image files.
   std::string iconDarkColor;
+  // Its background while none of its devices is active (each device has its
+  // own for while it's active): "#RRGGBB", or empty for none (black).
+  std::string offBackground;
 
   // The ID `device` has now - changes if there's a fuzzy match.
   std::string VolatileID(const AudioDeviceInfo& device) const;

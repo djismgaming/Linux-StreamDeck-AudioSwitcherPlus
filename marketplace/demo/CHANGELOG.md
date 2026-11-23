@@ -8,6 +8,7 @@ What's new in each release of the demo, newest first. When uploading a version i
 - Your Set and Toggle keys carry on as Switch Audio Device keys, with the same devices, icons and colors, and the switches they have left
 - Add, remove and reorder a key's devices in its settings; a device that's unplugged is skipped
 - The key shows the active device, or its first one dimmed while none is active
+- Background colors: one for each device while it's active, and the key's Off background while none is
 - Switch Audio Device works inside multi-actions
 - Keys no longer flash the other device's image when pressed
 - New volume dial for Stream Deck +: turn it for the volume and press it to mute, for whichever device Windows is using
@@ -16,7 +17,7 @@ What's new in each release of the demo, newest first. When uploading a version i
 - Dial settings: how far each click turns the volume (1-10%), and devices to leave out when switching on it
 - Device icons and colors: pick an icon and a color for a device once, and every key and dial showing it follows; a key or dial can still have its own
 - Devices start with a fitting icon: headphones, earbuds or a speaker by their name, and the mic for inputs
-- Add your own icons with the + in the icon picker
+- Add your own icons with the + in the icon picker, tinted with a color like the built-in ones - a photo or a logo in several colors keeps its detail - or in their own colors
 - Fuzzy matching no longer swaps an unplugged or disabled device for another one on the same sound card
 - A device Windows renumbers keeps its icon, and its key's settings show it as found again without saving over it
 - Each dial gets 10 switches of its own, like each key; the number left shows in red at the top left of its screen
