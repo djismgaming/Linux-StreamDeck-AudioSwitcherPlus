@@ -287,7 +287,7 @@ class Backend {
     if (mContext) {
       pa_context_unref(mContext);
     }
-    mContext = pa_context_new(mApi, "com.morganscruggs.audioswitcherplus");
+    mContext = pa_context_new(mApi, "io.ismael.audioswitcherplus");
     pa_context_set_state_callback(mContext, &OnContextState, this);
     pa_context_set_subscribe_callback(mContext, &OnSubscribeEvent, this);
     if (

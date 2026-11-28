@@ -4,7 +4,7 @@ This covers the Node/TypeScript build in this folder. If you're using [the nativ
 
 ## Changes don't seem to take effect after a rebuild
 
-Don't rely on `npx streamdeck restart com.morgan-scruggs.audioswitcherplus-node` - it has been observed to report success while the actual plugin process keeps running completely unchanged (same PID, same start time), which can happen after a Windows reboot or whenever Stream Deck launched the plugin itself rather than through the CLI's dev-linked flow. You can check whether it actually restarted:
+Don't rely on `npx streamdeck restart io.ismael.audioswitcherplus-node` - it has been observed to report success while the actual plugin process keeps running completely unchanged (same PID, same start time), which can happen after a Windows reboot or whenever Stream Deck launched the plugin itself rather than through the CLI's dev-linked flow. You can check whether it actually restarted:
 
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*audioswitcherplus-node*" } | Select-Object ProcessId, CreationDate
@@ -22,7 +22,7 @@ Start-Process "C:\Program Files\Elgato\StreamDeck\StreamDeck.exe"
 
 1. macOS is not supported - this build is Windows-only.
 2. `npm install` needs Node on `PATH` (e.g. `$env:PATH = "C:\Program Files\nodejs;" + $env:PATH` for this session) and needs to complete without errors before `npm run build`.
-3. Confirm the plugin process is actually running and connected: check for a `node.exe` process whose command line includes `audioswitcherplus-node` (see command above), and check `%APPDATA%\Elgato\StreamDeck\logs\StreamDeck.log` for a line like `[com.morgan-scruggs.audioswitcherplus-node] Plugin connected`.
+3. Confirm the plugin process is actually running and connected: check for a `node.exe` process whose command line includes `audioswitcherplus-node` (see command above), and check `%APPDATA%\Elgato\StreamDeck\logs\StreamDeck.log` for a line like `[io.ismael.audioswitcherplus-node] Plugin connected`.
 4. Try a full Stream Deck relaunch (see above) before anything else - see the note above about `streamdeck restart` being unreliable.
 
 ## Button presses or device-list updates feel slow
@@ -35,7 +35,7 @@ Same underlying cause as [the exe build](../audio-switcher-exe/TROUBLESHOOTING.m
 
 ## Plugin's own log file isn't updating
 
-The SDK's file logger appears to persist only `warn`/`error`-level entries to `<sdPlugin>/logs/com.morgan-scruggs.audioswitcherplus-node.<N>.log`, regardless of `setLevel("trace")` in `src/plugin.ts` - `debug`/`trace` calls won't show up there even though they're enabled. If you need finer-grained tracing while debugging, add a temporary raw `fs.appendFileSync` call to a separate file rather than relying on `streamDeck.logger`.
+The SDK's file logger appears to persist only `warn`/`error`-level entries to `<sdPlugin>/logs/io.ismael.audioswitcherplus-node.<N>.log`, regardless of `setLevel("trace")` in `src/plugin.ts` - `debug`/`trace` calls won't show up there even though they're enabled. If you need finer-grained tracing while debugging, add a temporary raw `fs.appendFileSync` call to a separate file rather than relying on `streamDeck.logger`.
 
 ## Antivirus or EDR software flags or blocks the plugin
 

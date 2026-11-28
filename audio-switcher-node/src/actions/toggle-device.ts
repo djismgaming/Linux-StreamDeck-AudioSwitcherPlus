@@ -15,9 +15,9 @@ import type { ButtonSettings } from "../types";
 
 /**
  * Toggles between two configured audio devices - ported from the
- * "com.morganscruggs.audioswitcherplus.toggle" action in AudioSwitcherStreamDeckPlugin.cpp.
+ * "io.ismael.audioswitcherplus.toggle" action in AudioSwitcherStreamDeckPlugin.cpp.
  */
-@action({ UUID: "com.morgan-scruggs.audioswitcherplus-node.toggle" })
+@action({ UUID: "io.ismael.audioswitcherplus-node.toggle" })
 export class ToggleDeviceAction extends SingletonAction<ButtonSettings> {
 	private unsubscribe = new Map<string, () => void>();
 

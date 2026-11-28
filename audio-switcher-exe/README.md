@@ -57,7 +57,7 @@ This is the first release of Audio Switcher Plus as its own product, forked and 
 
 # Installation
 
-Download the `com.morganscruggs.audioswitcherplus.streamDeckPlugin` file from [the releases page](https://github.com/morganscruggs/StreamDeck-AudioSwitcher/releases), and double-click it.
+Download the `io.ismael.audioswitcherplus.streamDeckPlugin` file from [the releases page](https://github.com/djismgaming/Linux-StreamDeck-AudioSwitcherPlus/releases), and double-click it.
 
 # Building From Source
 
@@ -73,7 +73,7 @@ cmake ..
 cmake --build . --config RelWithDebInfo --target install --parallel
 ```
 
-This compiles `sdaudioswitchplus.exe` and installs it, along with the property inspector, icons, and manifest, into `../com.morganscruggs.audioswitcherplus.sdPlugin` at the repo root (the default `CMAKE_INSTALL_PREFIX`, set by `set_default_install_dir_to_repo_root()` in `StreamDeckSDK.cmake`). The install step then automatically mirrors that folder into `%APPDATA%\Elgato\StreamDeck\Plugins\com.morganscruggs.audioswitcherplus.sdPlugin` (`sync_install_to_streamdeck_plugin_dir()`, same file) - the same way [the Node build](../audio-switcher-node/)'s rollup config syncs its own output. The `build/` directory can be reused for later builds; swap `RelWithDebInfo` for `Debug` to build that configuration instead.
+This compiles `sdaudioswitchplus.exe` and installs it, along with the property inspector, icons, and manifest, into `../io.ismael.audioswitcherplus.sdPlugin` at the repo root (the default `CMAKE_INSTALL_PREFIX`, set by `set_default_install_dir_to_repo_root()` in `StreamDeckSDK.cmake`). The install step then automatically mirrors that folder into `%APPDATA%\Elgato\StreamDeck\Plugins\io.ismael.audioswitcherplus.sdPlugin` (`sync_install_to_streamdeck_plugin_dir()`, same file) - the same way [the Node build](../audio-switcher-node/)'s rollup config syncs its own output. The `build/` directory can be reused for later builds; swap `RelWithDebInfo` for `Debug` to build that configuration instead.
 
 **Before rebuilding, fully quit Stream Deck** - its main process holds file handles inside the Plugins folder, and the install step's sync silently fails with a permission error otherwise (the build itself still succeeds). Relaunch it afterward to pick up the new build:
 
@@ -86,7 +86,7 @@ Start-Process "C:\Program Files\Elgato\StreamDeck\StreamDeck.exe"
 
 ## Linux
 
-Requires a C++20 compiler, CMake 3.15+, pkg-config, and the PulseAudio client headers (on Fedora: `sudo dnf install pulseaudio-libs-devel`; on Debian/Ubuntu: `sudo apt install libpulse-dev`). The build fetches fredemmott's StreamDeck C++ SDK automatically.
+Requires a C++20 compiler, CMake 3.15+, pkg-config, and the PulseAudio client headers (on Fedora: `sudo dnf install pulseaudio-libs-devel libstdc++-static`; on Debian/Ubuntu: `sudo apt install libpulse-dev libstdc++-14-dev`). The build fetches fredemmott's StreamDeck C++ SDK automatically.
 
 ```bash
 cd audio-switcher-exe
@@ -95,12 +95,20 @@ cmake --build build --parallel
 cmake --install build
 ```
 
-This compiles `sdaudioswitchplus` (no `.exe`) into the same repo-root `../com.morganscruggs.audioswitcherplus.sdPlugin` folder, then mirrors it into `~/.config/opendeck/plugins/com.morganscruggs.audioswitcherplus.sdPlugin` for [OpenDeck](https://github.com/nekename/OpenDeck).
+This compiles `sdaudioswitchplus` (no `.exe`) into the same repo-root `../io.ismael.audioswitcherplus.sdPlugin` folder, then mirrors it into `~/.config/opendeck/plugins/io.ismael.audioswitcherplus.sdPlugin` for [OpenDeck](https://github.com/nekename/OpenDeck).
 
-**Before rebuilding, fully quit OpenDeck** (or `systemctl --user restart` its unit after installing) - OpenDeck launches each plugin from its plugins directory and holds it open. Restart OpenDeck after installing so it picks up the new binary. To watch what the plugin is doing:
+The C++ runtime is statically linked on Linux (`AUDIOSWITCHER_PORTABLE_CXX_RUNTIME`, default on) so the plugin also starts inside OpenDeck's **Flatpak** sandbox, whose runtime ships an older libstdc++ than current distros - otherwise the loader rejects the binary over a missing `GLIBCXX_3.4.35` symbol and every button of this plugin shows an empty property inspector. Installing the static archive (`libstdc++-static` / `libstdc++-14-dev` above) is what enables it; CMake warns at configure time and falls back to dynamic linking if it's missing. Add `-DAUDIOSWITCHER_PORTABLE_CXX_RUNTIME=OFF` to opt out.
+
+**Using OpenDeck's Flatpak?** Two extra things are needed - see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#linux-opendeck-installed-as-a-flatpak) for the details:
+
+- install into the sandbox's plugin directory, not `~/.config/opendeck/plugins`:
+  `cmake -B build -DCMAKE_BUILD_TYPE=Release -DSTREAMDECK_PLUGIN_DIR="$HOME/.var/app/me.amankhanna.opendeck/config/opendeck/plugins"`
+- grant the audio socket, which OpenDeck's Flathub manifest doesn't request: `flatpak override --user --socket=pulseaudio me.amankhanna.opendeck`
+
+**Before rebuilding, fully quit OpenDeck** (or `systemctl --user restart` its unit after installing) - OpenDeck launches each plugin from its plugins directory and holds it open. Restart OpenDeck after installing so it picks up the new binary. To watch what the plugin is doing (Flatpak: `~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/plugins/`):
 
 ```bash
-tail -f ~/.local/share/opendeck/logs/plugins/com.morganscruggs.audioswitcherplus.sdPlugin.log
+tail -f ~/.local/share/opendeck/logs/plugins/io.ismael.audioswitcherplus.sdPlugin.log
 ```
 
 On Linux the plugin talks to PipeWire via its PulseAudio-compatible interface (`pactl list sinks` shows the same devices the plugin sees).

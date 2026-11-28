@@ -14,7 +14,7 @@ dirs=()
 for arg in "$@"; do dirs+=("$arg"); done
 if [ ${#dirs[@]} -eq 0 ]; then
   dirs=("shared/AudioDevicesIcons")
-  od_dir="$HOME/.config/opendeck/plugins/com.morganscruggs.audioswitcherplus.sdPlugin/AudioDevicesIcons"
+  od_dir="$HOME/.config/opendeck/plugins/io.ismael.audioswitcherplus.sdPlugin/AudioDevicesIcons"
   [ -d "$od_dir" ] && dirs+=("$od_dir")
 fi
 fail=0
