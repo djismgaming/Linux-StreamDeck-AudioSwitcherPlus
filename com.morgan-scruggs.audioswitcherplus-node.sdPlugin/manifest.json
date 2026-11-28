@@ -103,7 +103,7 @@
 	"Icon": "AudioDevicesIcons/headphones",
 	"Category": "Audio Switcher Plus",
 	"CategoryIcon": "AudioDevicesIcons/speaker",
-	"Version": "1.2.0.0",
+	"Version": "1.2.1.0",
 	"OS": [
 		{
 			"Platform": "windows",

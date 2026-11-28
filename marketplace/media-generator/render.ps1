@@ -4,9 +4,11 @@
 # gallery-<id>.png (all 1920x960, Elgato Marketplace thumbnail/gallery size); #icon is the 288x288 Marketplace app
 # icon, written as icon.png. #1, #4 and #7 are also written as videos, gallery-<id>.mp4, by animate.ps1. Candidates for
 # a new listing card, #thumb-<x>, are written as thumbnail-<x>.png while gallery.html has any, to choose between.
+# The gallery slides show the version from shared/VERSION (gallery.html?version=...), so render them for every release.
 $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 $html = (Resolve-Path "$PSScriptRoot\gallery.html").Path
 $uri = ([System.Uri]$html).AbsoluteUri
+$version = (Get-Content (Join-Path $PSScriptRoot "..\..\shared\VERSION") -Raw).Trim()
 # A profile of its own, so headless Edge never hands the job off to an Edge window that's already open.
 $profileDir = Join-Path $env:TEMP "audio-switcher-gallery-edge"
 
@@ -47,7 +49,7 @@ if (-not $thumbnails) { throw "gallery.html has no #thumbnail slide." }
 foreach ($edition in @("full", "demo")) {
     $dir = Join-Path (Split-Path $PSScriptRoot -Parent) $edition
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $query = if ($edition -eq "demo") { "?demo" } else { "" }
+    $query = "?version=$version" + $(if ($edition -eq "demo") { "&demo" } else { "" })
 
     # Clear out the old gallery first, so a slide that's been dropped or renumbered doesn't leave its image behind.
     Remove-Item (Join-Path $dir "gallery-*.png"), (Join-Path $dir "thumbnail*.png") -ErrorAction SilentlyContinue

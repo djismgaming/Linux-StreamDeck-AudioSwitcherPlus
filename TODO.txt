@@ -5,12 +5,32 @@ Remaining improvements, roughly in priority order. Tick items off ([x]) or delet
 (Per AGENTS.md, code changes apply to both the exe and node versions unless noted.)
 
 
-Next release (1.2.0, not finished yet) - testing
-------------------------------------------------
+Next release (1.2.1) - testing
+------------------------------
 
-Everything that's changed since the 1.1.0 release, to check on a real Stream Deck before releasing. Try each
-item on the Node plugin, the Node demo and the exe unless it says otherwise (the demo only differs in its
-limits). Do the upgrade test first: it needs keys set up under 1.1.0.
+To check on a real Stream Deck before releasing: what's new in 1.2.1 first, then 1.2.0's list below as a quick
+pass. Try each item on the Node plugin, the Node demo and the exe unless it says otherwise (the demo only differs
+in its limits). 1.2.0's upgrade test needs keys set up under 1.1.0.
+
+New in 1.2.1
+[ ] Upgrading from 1.2.0: keys and dials look as they did - except that a custom icon picked for a device that
+    already had a color (from when it had a built-in icon) now shows tinted in it. Reset gives it its own colors.
+[ ] A custom icon has an On color (the dial's Color) like a built-in one, which tints it: a photo or a multi-color
+    logo (Custom_Icons/test_icons/test-controller-color.png) keeps its detail in the color on the key and the dial,
+    its brightest part in the color itself; a one-color icon on transparency, white or black alike
+    (test-tv-mono.png), shows all in the color. Untouched or Reset, it keeps its own colors.
+[ ] Built-in icons look as they did before tinting: all in the On color, and in the Off color while off.
+[ ] Backgrounds: each device's On background (under its On color) fills the key around its icon while that device
+    is active - a different one per device on a key with two - and the key's Off background (beside the first
+    device's) while none is - with a built-in icon, a custom one tinted, and one in its own colors (dimmed, off).
+    Unticked "Override this button colors", a device's On background shows on every key with that device; ticked,
+    the key keeps its own, and unticking carries them over to its devices. The icon's colors don't change
+    with it: holes in the icon (the speaker's cones, the earbuds' lines) stay black, and a dimmed custom icon
+    doesn't take on the background's color. Reset goes back to black. It stays after restarting Stream Deck, on
+    both plugins.
+[ ] Off: with none of the key's devices active, a first device with a tinted custom icon shows it tinted in the Off
+    color, keeping its detail; one left in its own colors shows dimmed instead. The Off color stays beside the
+    first device's On color either way.
 
 Upgrading from 1.1.0
 [ ] Install 1.1.0 and set up Set and Toggle keys: Output, Input and Both, some with icons and colors of their
@@ -93,22 +113,6 @@ Custom icons
 [ ] The + at the end of an icon picker opens a file dialog (check this first: it's the one part a browser test
     can't show works inside Stream Deck). Picking a PNG, a JPEG and an SVG each adds it as a tile, picked for
     that device, and it shows on the key and the dial.
-[ ] A custom icon has an On color (the dial's Color) like a built-in one, which tints it: a photo or a multi-color
-    logo (Custom_Icons/test_icons/test-controller-color.png) keeps its detail in the color on the key and the dial,
-    its brightest part in the color itself; a one-color icon on transparency, white or black alike
-    (test-tv-mono.png), shows all in the color. Untouched or Reset, it keeps its own colors.
-[ ] Built-in icons look as they did before tinting: all in the On color, and in the Off color while off.
-[ ] Backgrounds: each device's On background (under its On color) fills the key around its icon while that device
-    is active - a different one per device on a key with two - and the key's Off background (beside the first
-    device's) while none is - with a built-in icon, a custom one tinted, and one in its own colors (dimmed, off).
-    Unticked "Override this button colors", a device's On background shows on every key with that device; ticked,
-    the key keeps its own, and unticking carries them over to its devices. The icon's colors don't change
-    with it: holes in the icon (the speaker's cones, the earbuds' lines) stay black, and a dimmed custom icon
-    doesn't take on the background's color. Reset goes back to black. It stays after restarting Stream Deck, on
-    both plugins.
-[ ] Off: with none of the key's devices active, a first device with a tinted custom icon shows it tinted in the Off
-    color, keeping its detail; one left in its own colors shows dimmed instead. The Off color stays beside the
-    first device's On color either way.
 [ ] The custom icons show in every key's and the dial's picker, and on the dial's picking screen.
 [ ] ✕ on a custom icon removes it everywhere; a device it was picked for goes back to its default icon, on every
     key and dial.
@@ -126,27 +130,29 @@ Still working from 1.1.0 (quick pass)
 [ ] "Hide disabled and unplugged devices" and "Hide device type" change the device lists.
 
 
-Next release - before publishing
---------------------------------
+Next release (1.2.1) - before publishing
+----------------------------------------
 
-[x] Bump shared/VERSION (1.1.0 -> 1.2.0).
-[x] Rebuild (build-all.ps1), so the three packages in marketplace/ carry 1.2.0. (Rebuild again if anything
+The steps in full, with the commands, are in RELEASE.md.
+
+[x] Bump shared/VERSION (1.2.0 -> 1.2.1).
+[x] Add a 1.2.1 section to the CHANGELOG.md in marketplace/full, demo and exe - backgrounds, and a color for
+    your own icons. 1.2.0's section is back as it was released.
+[x] Mention backgrounds in both description.txt files (1,464 and 1,470 characters of the 1,500 allowed; 1,488
+    and 1,494 counting each line break as two).
+[x] Rebuild (build-all.ps1), so the three packages in marketplace/ carry 1.2.1. (Rebuild again if anything
     else changes before release.)
-[x] Add a 1.2.0 section to the CHANGELOG.md in marketplace/full, demo and exe.
-[x] Update both description.txt files for Switch Audio Device, the dial and device icons (1,469 and 1,473
-    characters of the 1,500 allowed; 1,493 and 1,497 if each line break counted as two).
-[ ] In Maker Console, for both listings: upload the 1.2.0 package, paste its CHANGELOG.md bullets into the
-    release notes, and paste the new description.txt.
-[ ] Upload the gallery in Maker Console, for both listings (marketplace/full and demo): it's re-rendered for
-    1.2.0 - Switch Audio Device in place of Set and Toggle, device icons and icons of your own, the dial's
-    ignore list, the dial's icons sliding in slide 7's video, and in the demo "10 switches per key or dial".
-    It's reordered too: Icons & colors is now slide 1 (its video shows an icon of your own being added, with
-    the + and a file dialog), and the old slides 1-4 are now 2-5. So the videos are gallery-1.mp4,
-    gallery-4.mp4 and gallery-7.mp4 now (gallery-3.mp4 and gallery-5.mp4 are gone): replace the whole gallery,
-    in order, rather than single slides. The thumbnail and icon.png are as before. (Re-run
-    media-generator/render.ps1 if the panel, icons or demo limits change again.)
-[x] The "WIP fix for fuzzy logic" stash is ported into this release (commit b87ae61) and dropped.
-[ ] Push, then push a 1.2.0 tag - CI drafts the GitHub release. Attach the exe package to it.
+[x] Re-render the gallery (media-generator/render.ps1). Every gallery slide now shows the version (v1.2.1)
+    in its bottom-right corner. Slide 1 is now "Icons, colors & backgrounds": its keys show the headphones'
+    and the speakers' backgrounds, and its video changes the headphones' background with their icon and color,
+    then switches to the speakers on theirs. Slides 1 and 5 show each device's On background, and the Off
+    background beside the first device's, in the settings panel.
+[ ] Test: the list above, after install.ps1.
+[ ] Commit, push, then push a 1.2.1 tag - CI drafts the GitHub release; paste in the changelog and publish it.
+[ ] In Maker Console, for both listings: upload the 1.2.1 package, paste its CHANGELOG.md bullets into the
+    release notes, and paste the new description.txt. Replace the whole gallery - every slide shows the version
+    now, and Maker Console can't reorder - with gallery-1 to gallery-8 in order, using the MP4s for slides 1, 4
+    and 7. The thumbnail and icon.png are as before.
 
 
 Features

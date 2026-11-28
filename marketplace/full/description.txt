@@ -9,7 +9,7 @@ Features
 • Role: Default, Communications (calling apps), or All for both
 • Live status: keys update instantly, even when you switch in Windows
 • Volume dial (Stream Deck +): turn for volume, press to mute, tap its screen to switch
-• Your icons and colors: built-in or your own, set once per device for every key and dial
+• Icons, colors and backgrounds: built-in or your own icons, set once per device for every key and dial
 • Follows your devices: finds a device again after Windows renumbers it
 • Sound settings keys: open the classic Sound control panel or Sound in Windows Settings
 • Nothing to install: runs inside Stream Deck, so Smart App Control can't block it

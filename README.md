@@ -48,7 +48,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ## Releasing
 
-CI builds, tests and packages both plugins on every push. To release, bump [`shared/VERSION`](shared/VERSION), add the version's changes to the top of each package's changelog ([`full`](marketplace/full/CHANGELOG.md), [`demo`](marketplace/demo/CHANGELOG.md) and [`exe`](marketplace/exe/CHANGELOG.md); the full and demo ones are also the listings' release notes in Maker Console), commit, and push a matching tag (`0.2.0` or `v0.2.0`; a `-suffix` such as `0.2.0-beta1` marks a prerelease). That drafts a GitHub release with both `.streamDeckPlugin` files and the exe's debug symbols attached; the release job fails if the tag doesn't match `shared/VERSION`.
+CI builds, tests and packages both plugins on every push. [`RELEASE.md`](RELEASE.md) has every step of a release:
+- the version in [`shared/VERSION`](shared/VERSION), each package's changelog in [`marketplace/`](marketplace/) and the listing descriptions;
+- building, rendering the gallery and testing;
+- tagging (`0.2.0` or `v0.2.0`, with a `-suffix` such as `0.2.0-beta1` for a prerelease), which drafts a GitHub release with all three `.streamDeckPlugin` files and the exe's debug symbols, and fails if the tag doesn't match `shared/VERSION`;
+- submitting both listings in Maker Console.
 
 ## Notes
 

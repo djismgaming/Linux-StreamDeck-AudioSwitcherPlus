@@ -6,6 +6,8 @@
 $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 $html = (Resolve-Path "$PSScriptRoot\gallery.html").Path
 $uri = ([System.Uri]$html).AbsoluteUri
+# The version each slide shows, as render.ps1 passes it to the images.
+$version = (Get-Content (Join-Path $PSScriptRoot "..\..\shared\VERSION") -Raw).Trim()
 # The same Edge profile as render.ps1's, and a scratch folder for the frames.
 $profileDir = Join-Path $env:TEMP "audio-switcher-gallery-edge"
 $framesDir = Join-Path $env:TEMP "audio-switcher-gallery-frames"
@@ -25,7 +27,7 @@ function Seconds([double]$value) { $value.ToString("0.###", [cultureinfo]::Invar
 foreach ($edition in @("full", "demo")) {
     $dir = Join-Path (Split-Path $PSScriptRoot -Parent) $edition
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $query = if ($edition -eq "demo") { "?demo&video" } else { "?video" }
+    $query = "?version=$version&video" + $(if ($edition -eq "demo") { "&demo" } else { "" })
     # Clear out the old videos first, so a slide that's no longer animated doesn't leave its video behind.
     Remove-Item (Join-Path $dir "gallery-*.mp4") -ErrorAction SilentlyContinue
 
