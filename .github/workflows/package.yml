@@ -15,7 +15,7 @@ jobs:
         shell: pwsh
         run: |
           cmake ${{github.workspace}}/source/audio-switcher-exe `
-            "-DCMAKE_INSTALL_PREFIX=${{runner.temp}}/com.morganscruggs.audioswitcherplus.sdPlugin"
+            "-DCMAKE_INSTALL_PREFIX=${{runner.temp}}/io.ismael.audioswitcherplus.sdPlugin"
       - name: Install static files
         working-directory: build/sdPlugin
         run: make install
@@ -56,10 +56,10 @@ jobs:
         run: |
           install -m755 \
             sdaudioswitchplus \
-            com.morganscruggs.audioswitcherplus.sdPlugin/sdaudioswitchplus
+            io.ismael.audioswitcherplus.sdPlugin/sdaudioswitchplus
           install -m755 \
             artifacts/build-windows-x86_64-RelWithDebInfo/sdaudioswitchplus.exe \
-            com.morganscruggs.audioswitcherplus.sdPlugin/sdaudioswitchplus.exe
+            io.ismael.audioswitcherplus.sdPlugin/sdaudioswitchplus.exe
       - name: Checkout DistributionTool
         uses: actions/checkout@v4
         with:
@@ -67,10 +67,10 @@ jobs:
       - name: Build .streamDeckPlugin
         run: |
           ./DistributionTool -b \
-            -i ${{runner.temp}}/com.morganscruggs.audioswitcherplus.sdPlugin \
+            -i ${{runner.temp}}/io.ismael.audioswitcherplus.sdPlugin \
             -o .
       - name: Upload .streamDeckPlugin
         uses: actions/upload-artifact@v4
         with:
           name: package-sdplugin
-          path: com.morganscruggs.audioswitcherplus.streamDeckPlugin
+          path: io.ismael.audioswitcherplus.streamDeckPlugin

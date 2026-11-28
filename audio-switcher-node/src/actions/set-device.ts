@@ -15,9 +15,9 @@ import type { ButtonSettings } from "../types";
 
 /**
  * Sets one specific audio device as the active default (and/or communications) device - ported from
- * the "com.morganscruggs.audioswitcherplus.set" action in AudioSwitcherStreamDeckPlugin.cpp.
+ * the "io.ismael.audioswitcherplus.set" action in AudioSwitcherStreamDeckPlugin.cpp.
  */
-@action({ UUID: "com.morgan-scruggs.audioswitcherplus-node.set" })
+@action({ UUID: "io.ismael.audioswitcherplus-node.set" })
 export class SetDeviceAction extends SingletonAction<ButtonSettings> {
 	private unsubscribe = new Map<string, () => void>();
 

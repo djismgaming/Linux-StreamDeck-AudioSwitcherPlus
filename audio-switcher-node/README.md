@@ -23,7 +23,7 @@ npm install
 npm run build
 ```
 
-This compiles `src/plugin.ts` into `com.morgan-scruggs.audioswitcherplus-node.sdPlugin/bin/plugin.js` and, if `%APPDATA%\Elgato\StreamDeck\Plugins\` exists and isn't a symlink back to this folder, copies the whole built plugin folder there.
+This compiles `src/plugin.ts` into `io.ismael.audioswitcherplus-node.sdPlugin/bin/plugin.js` and, if `%APPDATA%\Elgato\StreamDeck\Plugins\` exists and isn't a symlink back to this folder, copies the whole built plugin folder there.
 
 **After any code change, restart Stream Deck fully** rather than relying on `npx streamdeck restart <uuid>` - that command has been observed to silently report success without actually restarting the plugin process (e.g. after a Windows reboot), leaving you testing a stale build:
 

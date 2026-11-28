@@ -347,9 +347,9 @@
     }
 
     function renderAllIconPickers() {
-      if (actionInfo === "com.morgan-scruggs.audioswitcherplus-node.set") {
+      if (actionInfo === "io.ismael.audioswitcherplus-node.set") {
         renderIconPicker('iconPicker', 'icon', 'headphones');
-      } else if (actionInfo === "com.morgan-scruggs.audioswitcherplus-node.toggle") {
+      } else if (actionInfo === "io.ismael.audioswitcherplus-node.toggle") {
         renderIconPicker('primaryIconPicker', 'primaryIcon', 'headphones');
         renderIconPicker('secondaryIconPicker', 'secondaryIcon', 'speaker');
       }
@@ -453,12 +453,12 @@
       document.getElementById('secondaryIconDiv').classList.add('hidden');
       document.getElementById('toggleIconColorDiv').classList.add('hidden');
 
-      if (actionInfo === "com.morgan-scruggs.audioswitcherplus-node.set") {
+      if (actionInfo === "io.ismael.audioswitcherplus-node.set") {
         document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Device';
         document.getElementById('secondaryDeviceDiv').style.display = 'none';
         document.getElementById('iconDiv').classList.remove('hidden');
         document.getElementById('iconColorDiv').classList.remove('hidden');
-      } else if (actionInfo === "com.morgan-scruggs.audioswitcherplus-node.toggle") {
+      } else if (actionInfo === "io.ismael.audioswitcherplus-node.toggle") {
         document.getElementById('primaryIconDiv').classList.remove('hidden');
         document.getElementById('secondaryIconDiv').classList.remove('hidden');
         document.getElementById('toggleIconColorDiv').classList.remove('hidden');

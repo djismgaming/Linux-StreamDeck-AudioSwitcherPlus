@@ -2,7 +2,7 @@
 <html>
 
 <head>
-  <title>com.morganscruggs.audioswitcherplus PI</title>
+  <title>io.ismael.audioswitcherplus PI</title>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="css/sdpi.css">
   <style>
@@ -227,8 +227,8 @@
       settings,
       ctx;
 
-    const PORT_TOGGLE_ACTION = 'com.morganscruggs.audioswitcherplus.portToggle';
-    const MAIN_DEVICE_ACTION = 'com.morganscruggs.audioswitcherplus.mainDevice';
+    const PORT_TOGGLE_ACTION = 'io.ismael.audioswitcherplus.portToggle';
+    const MAIN_DEVICE_ACTION = 'io.ismael.audioswitcherplus.mainDevice';
 
     $SD.on('connected', (jsonObj) => connected(jsonObj));
     $SD.on('sendToPropertyInspector', (jsonObj) => receivedDataFromPlugin(jsonObj));
@@ -643,12 +643,12 @@
 
     function renderAllIconPickers() {
       if (
-        actionInfo === "com.morganscruggs.audioswitcherplus.set"
+        actionInfo === "io.ismael.audioswitcherplus.set"
         || actionInfo === PORT_TOGGLE_ACTION
       ) {
         renderIconPicker('iconPicker', 'icon', 'headphones');
       } else if (
-        actionInfo === "com.morganscruggs.audioswitcherplus.toggle"
+        actionInfo === "io.ismael.audioswitcherplus.toggle"
         || actionInfo === MAIN_DEVICE_ACTION
       ) {
         renderIconPicker('primaryIconPicker', 'primaryIcon', 'headphones');
@@ -716,12 +716,12 @@
       document.getElementById('showTitleDiv').classList.add('hidden');
       document.getElementById('showTitle').checked = settings.showTitle !== false;
 
-      if (actionInfo == "com.morganscruggs.audioswitcherplus.set") {
+      if (actionInfo == "io.ismael.audioswitcherplus.set") {
         document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Device';
         document.getElementById('secondaryDeviceDiv').style.display = 'none';
         document.getElementById('iconDiv').classList.remove('hidden');
         document.getElementById('iconColorDiv').classList.remove('hidden');
-      } else if (actionInfo == "com.morganscruggs.audioswitcherplus.toggle") {
+      } else if (actionInfo == "io.ismael.audioswitcherplus.toggle") {
         document.getElementById('primaryIconDiv').classList.remove('hidden');
         document.getElementById('secondaryIconDiv').classList.remove('hidden');
         document.getElementById('toggleIconColorDiv').classList.remove('hidden');

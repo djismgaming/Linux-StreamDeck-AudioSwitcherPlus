@@ -10,7 +10,7 @@ const isWatching = !!process.env.ROLLUP_WATCH;
 // Bare folder name (used for the AppData destination path) vs. where the build actually writes it
 // (the repo's top-level directory, alongside audio-switcher-exe/'s own build output and shared/) -
 // keep these separate so path.join(...Plugins, sdPluginName) doesn't get corrupted by a ".." segment.
-const sdPluginName = "com.morgan-scruggs.audioswitcherplus-node.sdPlugin";
+const sdPluginName = "io.ismael.audioswitcherplus-node.sdPlugin";
 const sdPlugin = `../${sdPluginName}`;
 
 /**

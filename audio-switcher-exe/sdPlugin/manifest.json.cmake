@@ -13,14 +13,14 @@
       "Icon": "AudioDevicesIcons/headphones",
       "Name": "Toggle Audio Device",
       "Tooltip": "Switch between two audio devices.",
-      "UUID": "com.morganscruggs.audioswitcherplus.toggle"
+      "UUID": "io.ismael.audioswitcherplus.toggle"
     },
     {
       "SupportedInMultiActions": true,
       "Icon": "AudioDevicesIcons/headphones",
       "Name": "Set Audio Device",
       "Tooltip": "Set a specific audio device",
-      "UUID": "com.morganscruggs.audioswitcherplus.set",
+      "UUID": "io.ismael.audioswitcherplus.set",
       "States": [
         {
           "Image": "AudioDevicesIcons/headphones"
@@ -35,7 +35,7 @@
       "Icon": "AudioDevicesIcons/headphones",
       "Name": "Toggle Audio Port",
       "Tooltip": "Pick a main audio device and cycle through its ports (e.g. Headphones and Line Out on one sound card).",
-      "UUID": "com.morganscruggs.audioswitcherplus.portToggle",
+      "UUID": "io.ismael.audioswitcherplus.portToggle",
       "States": [
         {
           "Image": "AudioDevicesIcons/headphones"
@@ -50,7 +50,7 @@
       "Icon": "AudioDevicesIcons/speaker",
       "Name": "Switch Main Audio Device",
       "Tooltip": "Switch between two main audio devices (e.g. a sound card and a monitor), keeping each one's last-used port.",
-      "UUID": "com.morganscruggs.audioswitcherplus.mainDevice",
+      "UUID": "io.ismael.audioswitcherplus.mainDevice",
       "States": [
         {
           "Image": "AudioDevicesIcons/headphones"

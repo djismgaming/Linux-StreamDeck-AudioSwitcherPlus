@@ -95,13 +95,13 @@ bool IsRoleActive(
 }
 
 constexpr std::string_view SET_ACTION_ID{
-  "com.morganscruggs.audioswitcherplus.set"};
+  "io.ismael.audioswitcherplus.set"};
 constexpr std::string_view TOGGLE_ACTION_ID{
-  "com.morganscruggs.audioswitcherplus.toggle"};
+  "io.ismael.audioswitcherplus.toggle"};
 constexpr std::string_view PORT_TOGGLE_ACTION_ID{
-  "com.morganscruggs.audioswitcherplus.portToggle"};
+  "io.ismael.audioswitcherplus.portToggle"};
 constexpr std::string_view MAIN_DEVICE_ACTION_ID{
-  "com.morganscruggs.audioswitcherplus.mainDevice"};
+  "io.ismael.audioswitcherplus.mainDevice"};
 
 // A "main device" is a whole sink/source (e.g. a sound card); each of its
 // selectable ports (e.g. "Line Out" / "Headphones") is exposed by

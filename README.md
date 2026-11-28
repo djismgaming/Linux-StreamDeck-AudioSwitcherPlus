@@ -53,9 +53,18 @@ cmake --build build --parallel
 cmake --install build
 ```
 
-This compiles the plugin and installs it into `~/.config/opendeck/plugins/com.morganscruggs.audioswitcherplus.sdPlugin`.
+This compiles the plugin and installs it into `~/.config/opendeck/plugins/io.ismael.audioswitcherplus.sdPlugin`.
 
 If OpenDeck is running, fully quit it (or restart it / its systemd unit) before installing and relaunch it afterward so it picks up the new binary.
+
+#### If OpenDeck is installed as a Flatpak
+
+Flatpak's OpenDeck runs plugins inside its own sandbox, which needs two things beyond the build above — otherwise the plugin silently never starts and every one of its buttons shows an **empty property inspector**:
+
+1. **Install into the sandbox, not the host:** the Flatpak reads plugins from `~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins`, so add `-DSTREAMDECK_PLUGIN_DIR="$HOME/.var/app/me.amankhanna.opendeck/config/opendeck/plugins"` to the `cmake -B build` line. The repo's build statically links libstdc++ (see the [exe README](audio-switcher-exe/README.md#linux)), which is what keeps the binary loadable against the runtime's older libstdc++ — if you build without it on a newer distro, the plugin's log shows `version \`GLIBCXX_3.4.35' not found`.
+2. **Grant the audio socket:** OpenDeck's Flathub manifest doesn't ask for PulseAudio, so the plugin can't reach PipeWire until you run `flatpak override --user --socket=pulseaudio me.amankhanna.opendeck`.
+
+Flatpak keeps its logs under `~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/` (including a per-plugin `plugins/` folder) rather than `~/.local/share/opendeck/logs/`. [TROUBLESHOOTING.md](audio-switcher-exe/TROUBLESHOOTING.md#linux-opendeck-installed-as-a-flatpak) walks through diagnosing both cases.
 
 ### 3. Add a button
 
@@ -80,8 +89,10 @@ Both actions use the same **Main Device** list in the property inspector; use th
 OpenDeck writes a plugin log you can tail to confirm the plugin registered and to see what it's doing:
 
 ```bash
-tail -f ~/.local/share/opendeck/logs/plugins/com.morganscruggs.audioswitcherplus.sdPlugin.log
+tail -f ~/.local/share/opendeck/logs/plugins/io.ismael.audioswitcherplus.sdPlugin.log
 ```
+
+With OpenDeck's Flatpak, it's under `~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/plugins/` instead.
 
 ## Custom Icons & Colors
 

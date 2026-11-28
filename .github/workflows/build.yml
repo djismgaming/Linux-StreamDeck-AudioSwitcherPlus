@@ -26,7 +26,7 @@ jobs:
         run: |
           $args = @(
             "-DCMAKE_BUILD_TYPE=${{matrix.build-type}}"
-            "-DCMAKE_INSTALL_PREFIX=${{github.workspace}}/com.morganscruggs.audioswitcherplus.sdPlugin"
+            "-DCMAKE_INSTALL_PREFIX=${{github.workspace}}/io.ismael.audioswitcherplus.sdPlugin"
             "-DCMAKE_OSX_ARCHITECTURES=${{matrix.arch}}"
             "-DCMAKE_OSX_DEPLOYMENT_TARGET=10.11"
           )
