@@ -1,22 +1,25 @@
-cmake_minimum_required(VERSION 3.15)
+# 3.28 for FetchContent_Declare(EXCLUDE_FROM_ALL); policies up to 3.31 (the CMake bundled with Visual
+# Studio 2022) use their new behavior.
+cmake_minimum_required(VERSION 3.28...3.31)
 
-# CMAKE_MSVC_RUNTIME_LIBRARY support
-cmake_policy(SET CMP0091 NEW)
+# The fetched dependencies declare older minimum versions of their own, so this policy (newer than
+# those) would otherwise be unset for them and warn on every configure. NEW: files extracted from their
+# vendored downloads get the extraction time as their timestamp.
+set(CMAKE_POLICY_DEFAULT_CMP0135 NEW)
+
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.11" CACHE STRING "Minimum MacOS version")
 
-if(DEFINED ENV{GITHUB_RUN_NUMBER})
-  set(DEFAULT_VERSION_BUILD $ENV{GITHUB_RUN_NUMBER})
-else()
-  set(DEFAULT_VERSION_BUILD 0)
-endif()
-
-set(VERSION_BUILD "${DEFAULT_VERSION_BUILD}" CACHE STRING "patch component of version number")
+# The plugin version lives once in shared/VERSION (major.minor.patch), which the Node plugin's build also
+# reads. Stream Deck's manifest needs a fourth component, which is always 0, so every build of a version -
+# local or CI - is numbered the same.
+set(PLUGIN_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../shared/VERSION")
+file(STRINGS "${PLUGIN_VERSION_FILE}" PLUGIN_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PLUGIN_VERSION_FILE}")
 
 project(
   io.ismael.audioswitcherplus.sdPlugin
   LANGUAGES CXX
-  VERSION 0.1.1.${VERSION_BUILD}
+  VERSION ${PLUGIN_VERSION}.0
 )
 
 set(CMAKE_CXX_STANDARD 20)

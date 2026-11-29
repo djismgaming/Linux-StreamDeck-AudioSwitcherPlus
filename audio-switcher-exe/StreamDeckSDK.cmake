@@ -7,6 +7,12 @@ FetchContent_Declare(
   DOWNLOAD_EXTRACT_TIMESTAMP ON
 )
 
+# Populate explicitly so the vendored SDK can be patched before add_subdirectory().
+# CMake 3.31 deprecates this under CMP0169; keep the OLD behaviour where the policy exists.
+if(POLICY CMP0169)
+  cmake_policy(SET CMP0169 OLD)
+endif()
+
 FetchContent_GetProperties(StreamDeckSDK)
 if(NOT streamdecksdk_POPULATED)
   FetchContent_Populate(StreamDeckSDK)
@@ -27,6 +33,18 @@ if(NOT streamdecksdk_POPULATED)
       )
       file(WRITE "${ESDUTILS_LINUX_FILE}" "${ESDUTILS_LINUX_CONTENT}")
     endif()
+    # The SDK's pre-202207 std::format fallback names a libstdc++ internal that
+    # GCC 14 no longer provides; use its public equivalent instead.
+    set(ESDFORMAT_FILE "${streamdecksdk_SOURCE_DIR}/StreamDeckSDK/ESDFormat.h")
+    file(READ "${ESDFORMAT_FILE}" ESDFORMAT_CONTENT)
+    string(
+      REPLACE
+      "std::_Basic_format_string<Args...>"
+      "std::basic_format_string<Args...>"
+      ESDFORMAT_CONTENT
+      "${ESDFORMAT_CONTENT}"
+    )
+    file(WRITE "${ESDFORMAT_FILE}" "${ESDFORMAT_CONTENT}")
   endif()
   add_subdirectory("${streamdecksdk_SOURCE_DIR}" "${streamdecksdk_BINARY_DIR}" EXCLUDE_FROM_ALL)
 endif()

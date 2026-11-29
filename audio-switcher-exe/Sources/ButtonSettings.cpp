@@ -162,28 +162,48 @@ std::string GetVolatileID(
     return device.id;
   }
 
-  if (GetAudioDeviceState(device.id) == AudioDeviceState::CONNECTED) {
+  // Only a device that's no longer present - as when PulseAudio re-creates it
+  // under a new name - is looked up again. One that's merely unplugged, or
+  // disabled, is still itself: a key skips it (or alerts) rather than switching
+  // to another port of the same card. Mirrors getVolatileDeviceId() in the
+  // Node plugin and the PI's fuzzy matching.
+  if (
+    GetAudioDeviceState(device.id) != AudioDeviceState::DEVICE_NOT_PRESENT
+    || (device.interfaceName.empty() && device.endpointName.empty())) {
     return device.id;
   }
 
   const auto fuzzyInterface = FuzzifyInterfaceName(device.interfaceName);
   ESDDebug("Looking for a fuzzy match: {} -> {}", device.interfaceName, fuzzyInterface);
 
+  std::vector<std::string> connectedOnSameInterface;
   for (const auto& [otherID, other] : GetAudioDeviceList(device.direction)) {
     if (other.state != AudioDeviceState::CONNECTED) {
       continue;
     }
     const auto otherFuzzyInterface = FuzzifyInterfaceName(other.interfaceName);
     ESDDebug("Trying {} -> {}", other.interfaceName, otherFuzzyInterface);
-    if (
-      fuzzyInterface == otherFuzzyInterface
-      && device.endpointName == other.endpointName) {
+    if (fuzzyInterface != otherFuzzyInterface) {
+      continue;
+    }
+    if (device.endpointName == other.endpointName) {
       ESDDebug(
         "Fuzzy device match for {}/{}",
         device.interfaceName,
         device.endpointName);
       return otherID;
     }
+    connectedOnSameInterface.push_back(otherID);
+  }
+  // A re-created device can come back with its factory name, so a user-renamed
+  // one would never match again - if exactly one connected device shares the
+  // interface, that's the one.
+  if (connectedOnSameInterface.size() == 1) {
+    ESDDebug(
+      "Fuzzy interface-only match for {}/{}",
+      device.interfaceName,
+      device.endpointName);
+    return connectedOnSameInterface.front();
   }
   ESDDebug(
     "Failed fuzzy match for {}/{}", device.interfaceName, device.endpointName);

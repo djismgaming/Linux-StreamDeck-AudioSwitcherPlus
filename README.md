@@ -12,7 +12,7 @@ An audio-switcher plugin for the [Stream Deck](https://www.elgato.com/us/en/s/we
 - **Simplified device selection**:
   - hide disabled / unplugged devices
   - hide the device type suffix (which Windows gets wrong often)
-- **Fuzzy device matching** so buttons keep working even if a device's ID changes between boots
+- **Fuzzy device matching** so buttons keep working even if a device's ID changes between boots — only a device that's gone entirely is looked up again; an unplugged or disabled one is skipped rather than swapped for another port of the same card
 
 ## Supported platforms
 
