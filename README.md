@@ -1,73 +1,120 @@
-## Description
+# StreamDeck-AudioSwitcherPlus
 
-StreamDeck-AudioSwitcherPlus is an Elgato Stream Deck plugin for setting the default Windows audio device. **Windows only** - macOS is not supported.
+An audio-switcher plugin for the [Stream Deck](https://www.elgato.com/us/en/s/welcome-to-stream-deck) that runs **natively on Linux** via [OpenDeck](https://github.com/nekename/OpenDeck). This fork exists specifically to add Linux support — audio switching is implemented over **PulseAudio/PipeWire**, with no COM, no Wine, and no Windows emulation layer.
 
-> **This is a fork** of [Fred Emmott](https://github.com/fredemmott)'s original [StreamDeck-AudioOutputSwitcher](https://github.com/fredemmott/StreamDeck-AudioOutputSwitcher), extended with additional features (hiding disabled/unplugged devices, hiding device-type suffixes, an "All" button role, stripped Windows device-name prefixes, per-button custom icons with color selection, and keys that open Windows' sound settings). All credit for the original plugin, its design, and the underlying audio-switching approach goes to Fred Emmott — please check out [his other Stream Deck plugins](https://github.com/fredemmott) as well.
+> **This is a fork** of [Fred Emmott](https://github.com/fredemmott)'s original [StreamDeck-AudioOutputSwitcher](https://github.com/fredemmott/StreamDeck-AudioOutputSwitcher) for personal use.
 
-## Two implementations, one plugin
+## Features
 
-This repo contains two separate, independently-installable builds of the same plugin concept - same feature set (a key that switches between any number of devices, device direction, default/communication/"all" role, fuzzy device matching, custom icons/colors, sound settings keys, a Stream Deck + volume dial), different underlying tech:
+- Set the **input** or **output** audio device
+- Either **one button per device**, or **one button that toggles** between two devices
+- **Custom icons** per button (earbuds, headphones, mic, speaker) with **custom colors** for On and Off states
+- **Simplified device selection**:
+  - hide disabled / unplugged devices
+  - hide the device type suffix (which Windows gets wrong often)
+- **Fuzzy device matching** so buttons keep working even if a device's ID changes between boots — only a device that's gone entirely is looked up again; an unplugged or disabled one is skipped rather than swapped for another port of the same card
 
-| | [`audio-switcher-exe/`](audio-switcher-exe/) | [`audio-switcher-node/`](audio-switcher-node/) |
+## Supported platforms
+
+| Platform | Launcher | Status |
 |---|---|---|
-| Runtime | Native C++, compiled to its own `sdaudioswitchplus.exe` | Node.js, running inside Stream Deck's own bundled Node runtime |
-| Device switching | Direct in-process COM calls | The same COM calls, via inline C# in a long-running `powershell.exe` |
-| Responsiveness | Fast - real-time, in-process | Near-instant once running; the first request after it starts waits for PowerShell to start |
-| Windows Smart App Control | **Can be blocked** - it's a freshly-compiled, unsigned, no-reputation executable | Not affected - never launches its own executable, so there's nothing for Smart App Control to flag |
-| Status | Original, most mature | Newer, built specifically to sidestep the Smart App Control issue |
+| **Linux** | [OpenDeck](https://github.com/nekename/OpenDeck) | **Supported — native build** (this fork's purpose) |
+| Windows | Stream Deck | Supported (native build) |
+| macOS | — | Not supported |
 
-Both install and run completely independently (different plugin UUIDs, different install folders), so you can have either or both active at once. If Smart App Control isn't a problem for you, the exe version is the leaner choice (no PowerShell process alongside it); otherwise the Node version avoids being blocked at the cost of a short startup delay. See each folder's own README for setup, features, and its own troubleshooting guide.
+OpenDeck is an open-source alternative to the Stream Deck app that runs on Linux (the official Stream Deck app is Windows/macOS-only). On Linux the plugin controls audio through **libpulse**, which talks to PipeWire's PulseAudio-compatible server on modern desktops.
 
-Shared assets (the button icons, the property inspector, and the `VERSION` file both plugins take their version from) live in [`shared/`](shared/) and are pulled in by both projects' build steps rather than duplicated.
+## How audio switching works on Linux
 
-## Demo version
+- **Sinks/sources become devices.** Every PulseAudio sink (output) or source (input) appears in the device list; each of its selectable **ports** also appears as its own device. A sound card with both a **Line Out** and a **Headphones** jack exposes both as separate devices, so a toggle button switches between the two jacks of one card.
+- **"Communication" role == default device.** PulseAudio only has one default device per direction, so the default and communication roles are the same thing — use the **"All"** role (the default for new buttons).
+- Device IDs are PulseAudio names like `alsa_output.pci-0000_0b_00.4.analog-stereo|analog-output-headphones`; the fuzzy-matching fallback still applies if a device's ID changes between boots.
+- **Main devices group their ports.** The plugin treats everything before the `|` in a device ID as one *main device* (a whole sound card, e.g. **Starship/Matisse**) and everything after it as one of its *ports* (e.g. **Headphones**, **Line Out**). Two actions use this grouping: **Toggle Audio Port** cycles the ports of one chosen main device, and **Switch Main Audio Device** flips between two chosen main devices while each keeps its own last-used port.
 
-The Node version also builds as a free demo - only the Node version, since it's the one published on the Elgato Marketplace (the exe can't be signed). The demo is a separate plugin with its own UUID (`com.morgan-scruggs.audioswitcherplus-node-demo`), so it installs alongside the full version. It has every feature of the full version, but each key (and each volume dial) only switches devices **10 times**:
+## Using the plugin in OpenDeck
 
-- Only a press that actually changes the default device counts - one that changes nothing (the device is already set, or unplugged) doesn't. Once a key has none left, it shows the alert instead of switching.
-- The count is kept in each key's own settings (`demoSwitchesUsed`, see `useSwitch()` in `audio-switcher-node/src/edition.ts`), so a new key starts at 10 - deliberately: making new keys is allowed, just tedious enough to make buying worthwhile. A copied key keeps its count.
-- Every demo key shows how many it has left, as a red badge in its bottom-right corner, redrawn after each switch; the property inspector's demo note shows the same for the key being edited.
-- The volume dial counts the devices it switches to from its touchscreen the same way, and shows how many it has left in red at the top left of its screen, both on the volume and while a device is being picked, as well as in its demo note. The demo's volume screen has a layout of its own for it, `shared/layouts/volume-demo.json`, which only the demo build copies in. Once it has none left, tapping its screen shows the alert.
+The build installs the plugin into OpenDeck's plugin directory and OpenDeck lists it automatically — no special setup beyond building and installing it.
 
-The limit is meant to make paying easier than not, not to be tamper-proof: anyone can build the full version from this repo.
+### 1. Clone the repo
 
-`npm run build:demo` builds it (see [the Node README](audio-switcher-node/README.md#building)). CI packages and releases it with the full versions.
-
-## Building
-
-Each build documents its own process - see the "Building"/"Building From Source" section of [the exe README](audio-switcher-exe/README.md#building-from-source) or [the node README](audio-switcher-node/README.md#building). Both build steps install straight into `%APPDATA%\Elgato\StreamDeck\Plugins\`, so **fully quit Stream Deck before building/installing**, then relaunch it afterward to pick up the change.
-
-To do all of it in one go, use the two scripts at the repo root - one builds, the other installs:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File build-all.ps1
-powershell -ExecutionPolicy Bypass -File install.ps1
+```bash
+git clone https://github.com/djismgaming/Linux-StreamDeck-AudioSwitcherPlus
+cd Linux-StreamDeck-AudioSwitcherPlus
 ```
 
-[`build-all.ps1`](build-all.ps1) builds the Node plugin, the Node demo and the exe and packages all three into [`marketplace/`](marketplace/) (the Node plugin into `full/`, the demo into `demo/` and the exe into `exe/`; add `-SkipPackage` to skip this). It never touches Stream Deck, which keeps running throughout. [`install.ps1`](install.ps1) then quits Stream Deck just long enough to copy whatever's been built into its Plugins folder, and starts it again - even if the copy fails. So build as often as you like, and install when you want to try the result. They need the same tools as the individual builds: Node.js, CMake and Visual Studio 2022's C++ workload.
+### 2. Build and install the native plugin
 
-## Releasing
+Requires a C++20 compiler, CMake 3.15+, pkg-config, and the PulseAudio client headers (on Fedora: `sudo dnf install pulseaudio-libs-devel`; on Debian/Ubuntu: `sudo apt install libpulse-dev`). The build fetches fredemmott's StreamDeck C++ SDK automatically.
 
-CI builds, tests and packages both plugins on every push. [`RELEASE.md`](RELEASE.md) has every step of a release:
-- the version in [`shared/VERSION`](shared/VERSION), each package's changelog in [`marketplace/`](marketplace/) and the listing descriptions;
-- building, rendering the gallery and testing;
-- tagging (`0.2.0` or `v0.2.0`, with a `-suffix` such as `0.2.0-beta1` for a prerelease), which drafts a GitHub release with all three `.streamDeckPlugin` files and the exe's debug symbols, and fails if the tag doesn't match `shared/VERSION`;
-- submitting both listings in Maker Console.
+```bash
+cd audio-switcher-exe
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+cmake --install build
+```
 
-## Notes
+This compiles the plugin and installs it into `~/.config/opendeck/plugins/io.ismael.audioswitcherplus.sdPlugin`.
 
-This uses undocumented and unsupported Windows APIs (the same ones, either way). These have apparently worked since Windows 7, but they might stop working at any time or have unexpected side effects.
+If OpenDeck is running, fully quit it (or restart it / its systemd unit) before installing and relaunch it afterward so it picks up the new binary.
 
-This fork does not support macOS - the upstream project did, but maintaining and testing a Mac build isn't something this fork can commit to. If you're on a Mac, use [the original StreamDeck-AudioOutputSwitcher](https://github.com/fredemmott/StreamDeck-AudioOutputSwitcher) instead.
+#### If OpenDeck is installed as a Flatpak
+
+Flatpak's OpenDeck runs plugins inside its own sandbox, which needs two things beyond the build above — otherwise the plugin silently never starts and every one of its buttons shows an **empty property inspector**:
+
+1. **Install into the sandbox, not the host:** the Flatpak reads plugins from `~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins`, so add `-DSTREAMDECK_PLUGIN_DIR="$HOME/.var/app/me.amankhanna.opendeck/config/opendeck/plugins"` to the `cmake -B build` line. The repo's build statically links libstdc++ (see the [exe README](audio-switcher-exe/README.md#linux)), which is what keeps the binary loadable against the runtime's older libstdc++ — if you build without it on a newer distro, the plugin's log shows `version \`GLIBCXX_3.4.35' not found`.
+2. **Grant the audio socket:** OpenDeck's Flathub manifest doesn't ask for PulseAudio, so the plugin can't reach PipeWire until you run `flatpak override --user --socket=pulseaudio me.amankhanna.opendeck`.
+
+Flatpak keeps its logs under `~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/` (including a per-plugin `plugins/` folder) rather than `~/.local/share/opendeck/logs/`. [TROUBLESHOOTING.md](audio-switcher-exe/TROUBLESHOOTING.md#linux-opendeck-installed-as-a-flatpak) walks through diagnosing both cases.
+
+### 3. Add a button
+
+1. Launch **OpenDeck**.
+2. Create a **Toggle Audio Device** (to switch between two devices) or **Set Audio Device** button.
+3. In the property inspector, pick your devices — for example **Headphones** as one and **Line Out** as the other.
+4. Press the button — your audio output switches between the two devices.
+
+The devices OpenDeck offers are the same ones `pactl list sinks` shows on your system.
+
+#### One card, several jacks ("Main Device" buttons)
+
+The device list exposes each port as its own entry. If you'd rather think in terms of whole sound cards:
+
+- **Toggle Audio Port** — pick one **Main Device** (for example *Starship/Matisse HD Audio Controller*). Each press first activates that card and then cycles through its ports (**Headphones** → **Line Out** → …). The key's title shows the port that's currently active.
+- **Switch Main Audio Device** — pick two **Main Devices** (for example *Starship/Matisse* and *VIZIO*). Each press switches the active output between the two cards, and each card keeps the port it was last using.
+
+Both actions use the same **Main Device** list in the property inspector; use the *Show active device/port name* checkbox to hide the automatic key title if you prefer your own label.
+
+### Watching the plugin
+
+OpenDeck writes a plugin log you can tail to confirm the plugin registered and to see what it's doing:
+
+```bash
+tail -f ~/.local/share/opendeck/logs/plugins/io.ismael.audioswitcherplus.sdPlugin.log
+```
+
+With OpenDeck's Flatpak, it's under `~/.var/app/me.amankhanna.opendeck/data/opendeck/logs/plugins/` instead.
+
+## Custom Icons & Colors
+
+All four buttons let you pick an icon (Earbuds, Headphones, Mic, or Speaker) instead of the plugin's default images, plus a color for each of the button's states:
+
+- **Set Audio Device** and **Toggle Audio Port** have one icon with two colors — "On" (shown when the configured device/card is the active one) and "Off" (shown otherwise, defaulting to a dimmed grey).
+- **Toggle Audio Device** and **Switch Main Audio Device** have two icons — one per device it switches between — each with its own color, defaulting to white.
+
+Icon choices are picked up automatically from [`shared/AudioDevicesIcons/`](shared/AudioDevicesIcons/) (copied into the plugin at build time); each file must be a white silhouette on a transparent background (the colors above are applied by recoloring the shape at runtime, not by swapping images). Drop in a new `<name>.png` file there to add another choice without any code changes.
+
+## Building on Windows
+
+The same native build also works on the official Stream Deck app for Windows. See the [exe README](audio-switcher-exe/README.md#building-from-source) for the Windows build steps (requires Visual Studio 2022). The Windows build installs into `%APPDATA%\Elgato\StreamDeck\Plugins\` — fully quit Stream Deck before building, then relaunch it afterward.
 
 ## Getting Help
 
-Check the relevant troubleshooting guide first ([exe](audio-switcher-exe/TROUBLESHOOTING.md) / [node](audio-switcher-node/TROUBLESHOOTING.md)). If that doesn't help, you can reach me through GitHub by [opening an issue](https://github.com/morganscruggs/StreamDeck-AudioSwitcher/issues) - but I make this mainly for my own use, and share it in the hope that others find it useful, so I may be slow to respond.
+OpenDeck keeps a per-plugin log — see [Using the plugin in OpenDeck](#using-the-plugin-in-opendeck) to find it. This is a personal project shared in the hope that others find it useful; I'm unable to offer support or to act on bug reports or feature requests.
 
 ## Thanks
 
 - Thanks to [Fred Emmott](https://github.com/fredemmott) for creating the original [StreamDeck-AudioOutputSwitcher](https://github.com/fredemmott/StreamDeck-AudioOutputSwitcher) that this project is forked from.
-- Thanks to "EreTIk" for finding/documenting the COM interface both implementations here rely on.
+- Thanks to "EreTIk" for finding/documenting the COM interface the Windows build relies on.
 - Thanks to "LordValgor" for the idea of making this plugin.
 
 ## License

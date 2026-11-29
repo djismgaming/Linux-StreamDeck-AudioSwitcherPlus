@@ -17,7 +17,7 @@ file(STRINGS "${PLUGIN_VERSION_FILE}" PLUGIN_VERSION LIMIT_COUNT 1)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PLUGIN_VERSION_FILE}")
 
 project(
-  com.morganscruggs.audioswitcherplus.sdPlugin
+  io.ismael.audioswitcherplus.sdPlugin
   LANGUAGES CXX
   VERSION ${PLUGIN_VERSION}.0
 )
@@ -52,6 +52,54 @@ if(MSVC)
     "/DEFAULTLIB:ucrt$<$<CONFIG:Debug>:d>.lib"
     "/NODEFAULTLIB:libucrt$<$<CONFIG:Debug>:d>.lib"
   )
+endif()
+
+if(UNIX AND NOT APPLE)
+  # OpenDeck's Flatpak build launches plugins inside its own sandbox, so they
+  # link against the *runtime's* libstdc++ - typically older than the host's.
+  # A plugin built on a current distro can end up requiring a GLIBCXX symbol
+  # the runtime doesn't have (e.g. std::format's __do_vformat_to, which is
+  # GLIBCXX_3.4.35 as of GCC 15), and then it never starts at all:
+  #
+  #   sdaudioswitchplus: /usr/lib/x86_64-linux-gnu/libstdc++.so.6:
+  #   version `GLIBCXX_3.4.35' not found (required by ...)
+  #
+  # The only symptom in OpenDeck's UI is an empty property inspector for every
+  # button of this plugin - the plugin never connects, so the PI never receives
+  # the device list it waits for before showing anything. Statically linking
+  # the C++ runtime drops that dependency completely (~1.4MB -> ~2.8MB
+  # stripped), which also makes host builds runnable on older distros.
+  option(
+    AUDIOSWITCHER_PORTABLE_CXX_RUNTIME
+    "Statically link libstdc++/libgcc so host builds also run inside OpenDeck's Flatpak sandbox"
+    ON
+  )
+  if(AUDIOSWITCHER_PORTABLE_CXX_RUNTIME)
+    execute_process(
+      COMMAND "${CMAKE_CXX_COMPILER}" -print-file-name=libstdc++.a
+      OUTPUT_VARIABLE AUDIOSWITCHER_LIBSTDCXX_STATIC
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+    )
+    if(EXISTS "${AUDIOSWITCHER_LIBSTDCXX_STATIC}")
+      # Stripping keeps the static runtime's ~15MB of symbols/eh frames out of
+      # the shipped plugin, which is otherwise ~17MB instead of ~2.7MB.
+      add_link_options(
+        -static-libstdc++
+        -static-libgcc
+        "$<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-s>"
+      )
+    else()
+      message(
+        WARNING
+        "libstdc++.a not found, so the C++ runtime will be linked dynamically.\n"
+        "On Fedora install it with: sudo dnf install libstdc++-static\n"
+        "(Debian/Ubuntu: sudo apt install libstdc++-14-dev). Without it, a plugin\n"
+        "built on a newer distro may fail to load inside OpenDeck's Flatpak and\n"
+        "show an empty property inspector. See TROUBLESHOOTING.md."
+      )
+    endif()
+  endif()
 endif()
 
 include("AudioDeviceLib.cmake")

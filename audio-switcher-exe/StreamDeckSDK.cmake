@@ -5,22 +5,70 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/fredemmott/StreamDeck-CPPSDK
   GIT_TAG 2652cbddee10bea56f19484ddd074c26e9f179de
   DOWNLOAD_EXTRACT_TIMESTAMP ON
-  # Passes the dialDown and touchTap events on to the plugin - see the script.
-  PATCH_COMMAND "${CMAKE_COMMAND}" "-DSDK_DIR=<SOURCE_DIR>" -P "${CMAKE_CURRENT_LIST_DIR}/patch-streamdecksdk.cmake"
-  # Keeps its targets out of the default build and its own install() rules out of this plugin's
-  # install - notably its example plugin's, which would install a manifest.json over this one's.
-  EXCLUDE_FROM_ALL
 )
 
-FetchContent_MakeAvailable(StreamDeckSDK)
+# Populate explicitly so the vendored SDK can be patched before add_subdirectory().
+# CMake 3.31 deprecates this under CMP0169; keep the OLD behaviour where the policy exists.
+if(POLICY CMP0169)
+  cmake_policy(SET CMP0169 OLD)
+endif()
 
-string(
-  REPLACE
-  "\\"
-  "/"
-  STREAMDECK_PLUGIN_DIR
-  "$ENV{appdata}/Elgato/StreamDeck/Plugins"
-)
+FetchContent_GetProperties(StreamDeckSDK)
+if(NOT streamdecksdk_POPULATED)
+  FetchContent_Populate(StreamDeckSDK)
+  if(UNIX AND NOT APPLE)
+    # The vendored SDK predates GCC 16, whose libstdc++ no longer accepts
+    # copy-list-initialization of filesystem::path from a string_view. Patch it
+    # in place; idempotent, so it is safe across reconfigures.
+    set(ESDUTILS_LINUX_FILE "${streamdecksdk_SOURCE_DIR}/StreamDeckSDK/ESDUtilitiesLinux.cpp")
+    file(READ "${ESDUTILS_LINUX_FILE}" ESDUTILS_LINUX_CONTENT)
+    string(FIND "${ESDUTILS_LINUX_CONTENT}" "sPath = { std::string_view" ESDUTILS_NEEDS_PATCH)
+    if(NOT ESDUTILS_NEEDS_PATCH EQUAL -1)
+      string(
+        REPLACE
+        "sPath = { std::string_view { buf, bufLen } };"
+        "sPath = std::string { buf, bufLen };"
+        ESDUTILS_LINUX_CONTENT
+        "${ESDUTILS_LINUX_CONTENT}"
+      )
+      file(WRITE "${ESDUTILS_LINUX_FILE}" "${ESDUTILS_LINUX_CONTENT}")
+    endif()
+    # The SDK's pre-202207 std::format fallback names a libstdc++ internal that
+    # GCC 14 no longer provides; use its public equivalent instead.
+    set(ESDFORMAT_FILE "${streamdecksdk_SOURCE_DIR}/StreamDeckSDK/ESDFormat.h")
+    file(READ "${ESDFORMAT_FILE}" ESDFORMAT_CONTENT)
+    string(
+      REPLACE
+      "std::_Basic_format_string<Args...>"
+      "std::basic_format_string<Args...>"
+      ESDFORMAT_CONTENT
+      "${ESDFORMAT_CONTENT}"
+    )
+    file(WRITE "${ESDFORMAT_FILE}" "${ESDFORMAT_CONTENT}")
+  endif()
+  add_subdirectory("${streamdecksdk_SOURCE_DIR}" "${streamdecksdk_BINARY_DIR}" EXCLUDE_FROM_ALL)
+endif()
+
+if(APPLE)
+  set(
+    STREAMDECK_PLUGIN_DIR
+    "$ENV{HOME}/Library/Application Support/com.elgato.StreamDeck/Plugins"
+  )
+elseif(WIN32)
+  string(
+    REPLACE
+    "\\"
+    "/"
+    STREAMDECK_PLUGIN_DIR
+    "$ENV{appdata}/Elgato/StreamDeck/Plugins"
+  )
+elseif(UNIX)
+  # OpenDeck's plugin directory; Stream Deck itself has no Linux build.
+  set(
+    STREAMDECK_PLUGIN_DIR
+    "$ENV{HOME}/.config/opendeck/plugins"
+  )
+endif()
 
 set(
   STREAMDECK_PLUGIN_DIR
@@ -28,11 +76,16 @@ set(
   CACHE PATH "Path to this system's streamdeck plugin directory"
 )
 
-option(
-  SYNC_TO_STREAMDECK
-  "Mirror the installed plugin into STREAMDECK_PLUGIN_DIR (turn off for CI/packaging builds)"
-  ON
-)
+function(set_default_install_dir_to_streamdeck_plugin_dir)
+  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(
+      CMAKE_INSTALL_PREFIX
+      "${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}"
+      CACHE PATH "See cmake documentation"
+      FORCE
+    )
+  endif()
+endfunction()
 
 # Installs into the repo's top-level directory (alongside audio-switcher-exe/, audio-switcher-node/,
 # shared/) rather than Stream Deck's own Plugins folder - mirrors where the Node project's build output
@@ -52,23 +105,10 @@ endfunction()
 # Registers a final install step that mirrors CMAKE_INSTALL_PREFIX's assembled plugin folder into
 # Stream Deck's real Plugins directory. Must be called after every other install() rule in the project
 # (install() rules run in declaration order), so Stream Deck always sees a complete, consistent copy.
-# Skipped when SYNC_TO_STREAMDECK is off, or when Stream Deck isn't installed (no Plugins folder) -
-# matching the Node project's rollup config. Also skipped for a single build by setting the
-# SYNC_TO_STREAMDECK environment variable to 0, read when the install runs, as the Node build reads it
-# (build-all.ps1 does this, to install everything itself once all of it has built).
 function(sync_install_to_streamdeck_plugin_dir)
-  if(NOT SYNC_TO_STREAMDECK)
-    return()
-  endif()
   install(CODE "
-    if(\"\$ENV{SYNC_TO_STREAMDECK}\" STREQUAL \"0\")
-      message(STATUS \"SYNC_TO_STREAMDECK=0 - skipping sync to Stream Deck's Plugins folder\")
-    elseif(EXISTS \"${STREAMDECK_PLUGIN_DIR}\")
-      file(REMOVE_RECURSE \"${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
-      file(COPY \"${CMAKE_INSTALL_PREFIX}/\" DESTINATION \"${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
-      message(STATUS \"Synced plugin to ${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
-    else()
-      message(STATUS \"Stream Deck Plugins folder not found - skipping sync\")
-    endif()
+    file(REMOVE_RECURSE \"${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
+    file(COPY \"${CMAKE_INSTALL_PREFIX}/\" DESTINATION \"${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
+    message(STATUS \"Synced plugin to ${STREAMDECK_PLUGIN_DIR}/${CMAKE_PROJECT_NAME}\")
   ")
 endfunction()

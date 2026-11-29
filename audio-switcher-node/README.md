@@ -8,15 +8,13 @@ The native build ships its own compiled executable (`sdaudioswitchplus.exe`). On
 
 ## How device switching works
 
-There's no public Node API for enumerating audio devices or changing the default one, so this shells out to Microsoft-signed `powershell.exe` and runs inline C# (via `Add-Type`) doing raw COM interop - see [`src/audio-device-bridge.ts`](src/audio-device-bridge.ts). The COM interfaces used (`IMMDeviceEnumerator` and the undocumented `IPolicyConfigVista`) are the exact same ones the native build uses via its vendored `audiodevicelib` dependency - same GUIDs, same vtable order, just called from a different host process.
+There's no public Node API for enumerating audio devices or changing the default one, so this shells out to Microsoft-signed `powershell.exe` and runs inline C# (via `Add-Type`) doing raw COM interop - see [`src/audio-device-bridge.ts`](src/audio-device-bridge.ts). The COM interfaces used (`IMMDeviceEnumerator` and the undocumented `IPolicyConfigVista`) are the exact same ones the native build uses via its vendored `audiodevicelib` dependency - same GUIDs, same vtable order, just called from a different host process. `src/audio-device-service.ts` polls this bridge on an interval to keep button state in sync, since there's no way to get a real-time OS callback the way the native build's `IMMNotificationClient` does.
 
-That PowerShell process is started once and kept running while any button is on screen (it exits a minute after the last one goes away): it compiles the C# once, then takes JSON requests on stdin and answers on stdout. It also registers the same `IMMNotificationClient` callback the native build uses, and relays each device or default-device change to `src/audio-device-service.ts`, which refreshes button state straight away. A 30-second poll stays on as a safety net (every 5 seconds if notifications can't be registered).
-
-**Trade-off:** the first request after the process starts waits for PowerShell to start and compile the C# (well under a second on a typical machine); after that, switches and updates are close to the native build's speed. If even that matters more to you than the Smart App Control issue, use [the exe build](../audio-switcher-exe/) instead.
+**Trade-off:** every device switch and poll tick is a real `powershell.exe` process spawn (roughly half a second), so this build is noticeably less responsive than the native one. If that matters more to you than the Smart App Control issue, use [the exe build](../audio-switcher-exe/) instead.
 
 ## Feature parity
 
-Same settings/behavior as the native build: the "Switch Audio Device" key's list of devices, stepped through a press at a time (see [the exe README](../audio-switcher-exe/README.md#switch-audio-device), which also covers how the old "Set Audio Device" and "Toggle Audio Device" keys carry on - converted here by `migrateSettings()` in `src/settings-migration.ts`), input/output direction (or both at once - an input alongside each of a key's outputs), default/communication/"all" role, fuzzy device matching for devices that get renumbered by Windows, custom icons/colors and key backgrounds per device or per button (see [the exe README](../audio-switcher-exe/README.md#device-icons)), icons of your own added from the icon picker, tinted with a color like the built-in ones, or in their own colors (see [the exe README](../audio-switcher-exe/README.md#your-own-icons)), the "Sound Control Panel" and "Sound Settings" keys and their buttons in the Switch Audio Device key's settings (which show the Sound control panel's icon, read from Windows by a one-off PowerShell call), and the "Audio Device Volume" dial for the Stream Deck + (see [the exe README](../audio-switcher-exe/README.md#audio-device-volume-dial) for how it behaves). The dial's volume goes through the same PowerShell process, using the documented `IAudioEndpointVolume` interface: it reads and sets each device's volume and mute, and registers a callback so the dial also follows volume changes made elsewhere, such as with the keyboard's volume keys. Icons are pulled from [`../shared/AudioDevicesIcons/`](../shared/AudioDevicesIcons/) at build time (see `copy-shared-icons` in `rollup.config.mjs`) rather than kept as a separate copy.
+Same settings/behavior as the native build: input/output direction, default/communication/"all" role, fuzzy device matching for devices that get renumbered by Windows, and per-button custom icons/colors. Icons are pulled from [`../shared/AudioDevicesIcons/`](../shared/AudioDevicesIcons/) at build time (see `copy-shared-icons` in `rollup.config.mjs`) rather than kept as a separate copy.
 
 ## Building
 
@@ -25,13 +23,7 @@ npm install
 npm run build
 ```
 
-This compiles `src/plugin.ts` into `com.morgan-scruggs.audioswitcherplus-node.sdPlugin/bin/plugin.js` and, if `%APPDATA%\Elgato\StreamDeck\Plugins\` exists and isn't a symlink back to this folder, copies the whole built plugin folder there. Set `SYNC_TO_STREAMDECK=0` to skip that copy (CI does).
-
-`npm run build:demo` builds the demo edition (see [the repo root README](../README.md#demo-version)) into `com.morgan-scruggs.audioswitcherplus-node-demo.sdPlugin` instead, and syncs it the same way. It's the same code; only its manifest differs, generated from the full one with the demo's UUID and name, and `src/edition.ts` reads the UUID back to apply the demo's limits.
-
-The build also stamps the manifest's `Version` from [`shared/VERSION`](../shared/VERSION), shared with the exe build, so bump the version there rather than in `manifest.json`.
-
-`npm run typecheck` type-checks the sources and tests; `npm test` runs the tests.
+This compiles `src/plugin.ts` into `io.ismael.audioswitcherplus-node.sdPlugin/bin/plugin.js` and, if `%APPDATA%\Elgato\StreamDeck\Plugins\` exists and isn't a symlink back to this folder, copies the whole built plugin folder there.
 
 **After any code change, restart Stream Deck fully** rather than relying on `npx streamdeck restart <uuid>` - that command has been observed to silently report success without actually restarting the plugin process (e.g. after a Windows reboot), leaving you testing a stale build:
 
@@ -41,6 +33,6 @@ Start-Sleep -Seconds 2
 Start-Process "C:\Program Files\Elgato\StreamDeck\StreamDeck.exe"
 ```
 
-## Packaging
+## Status
 
-CI packages both this and the native build into `.streamDeckPlugin` files with `streamdeck pack` from `@elgato/cli` (a dev dependency here), and pushing a tag drafts a GitHub release with them - see the root README. To pack locally, run `npx streamdeck pack ../com.morgan-scruggs.audioswitcherplus-node.sdPlugin --output <dir>` after building. Note that `pack` rewrites `manifest.json` in place (dropping its final newline), so discard that change afterward.
+Not yet packaged into a distributable `.streamDeckPlugin` file - both this and the native build currently only run installed directly in Stream Deck's Plugins folder (dev mode). `@elgato/cli` (already a dev dependency) supports `streamdeck pack` if/when that's needed.

@@ -9,23 +9,18 @@
           "Image": "AudioDevicesIcons/speaker"
         }
       ],
-      "SupportedInMultiActions": true,
-      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
       "Icon": "AudioDevicesIcons/headphones",
-      "Name": "Switch Audio Device",
-      "Tooltip": "Switch to an audio device, or step through several with each press.",
-      "UUID": "com.morganscruggs.audioswitcherplus.toggle",
-      "PropertyInspectorPath": "propertyinspector/index.html"
+      "Name": "Toggle Audio Device",
+      "Tooltip": "Switch between two audio devices.",
+      "UUID": "io.ismael.audioswitcherplus.toggle"
     },
     {
       "SupportedInMultiActions": true,
-      "DisableAutomaticStates": true,
-      "VisibleInActionsList": false,
       "Icon": "AudioDevicesIcons/headphones",
-      "Name": "Switch Audio Device",
-      "Tooltip": "Switch to an audio device, or step through several with each press.",
-      "UUID": "com.morganscruggs.audioswitcherplus.set",
-      "PropertyInspectorPath": "propertyinspector/index.html",
+      "Name": "Set Audio Device",
+      "Tooltip": "Set a specific audio device",
+      "UUID": "io.ismael.audioswitcherplus.set",
       "States": [
         {
           "Image": "AudioDevicesIcons/headphones"
@@ -36,48 +31,30 @@
       ]
     },
     {
-      "SupportedInMultiActions": true,
-      "Icon": "SettingsIcons/sound-control-panel",
-      "Name": "Sound Control Panel",
-      "Tooltip": "Open the classic Sound control panel (mmsys.cpl).",
-      "UUID": "com.morganscruggs.audioswitcherplus.soundcontrolpanel",
+      "SupportedInMultiActions": false,
+      "Icon": "AudioDevicesIcons/headphones",
+      "Name": "Toggle Audio Port",
+      "Tooltip": "Pick a main audio device and cycle through its ports (e.g. Headphones and Line Out on one sound card).",
+      "UUID": "io.ismael.audioswitcherplus.portToggle",
       "States": [
         {
-          "Image": "SettingsIcons/sound-control-panel"
-        }
-      ]
-    },
-    {
-      "SupportedInMultiActions": true,
-      "Icon": "SettingsIcons/sound-settings",
-      "Name": "Sound Settings",
-      "Tooltip": "Open Sound in Windows Settings.",
-      "UUID": "com.morganscruggs.audioswitcherplus.soundsettings",
-      "States": [
+          "Image": "AudioDevicesIcons/headphones"
+        },
         {
-          "Image": "SettingsIcons/sound-settings"
+          "Image": "AudioDevicesIcons/headphones"
         }
       ]
     },
     {
       "SupportedInMultiActions": false,
       "Icon": "AudioDevicesIcons/speaker",
-      "Name": "Audio Device Volume",
-      "Tooltip": "Turn the current audio device's volume up or down and mute it, or switch to another device.",
-      "UUID": "com.morganscruggs.audioswitcherplus.volume",
-      "PropertyInspectorPath": "propertyinspector/index.html",
-      "Controllers": [
-        "Encoder"
-      ],
-      "Encoder": {
-        "layout": "layouts/volume.json",
-        "TriggerDescription": {
-          "Rotate": "Volume / choose device",
-          "Push": "Mute / switch device",
-          "Touch": "Choose a device"
-        }
-      },
+      "Name": "Switch Main Audio Device",
+      "Tooltip": "Switch between two main audio devices (e.g. a sound card and a monitor), keeping each one's last-used port.",
+      "UUID": "io.ismael.audioswitcherplus.mainDevice",
       "States": [
+        {
+          "Image": "AudioDevicesIcons/headphones"
+        },
         {
           "Image": "AudioDevicesIcons/speaker"
         }
@@ -85,22 +62,26 @@
     }
   ],
   "Author": "Morgan Scruggs",
-  "CodePath": "sdaudioswitchplus.exe",
-  "Description": "Switch the active audio devices (native exe build). Based on Fred Emmott's Audio Switcher (github.com/fredemmott).",
-  "Name": "Audio Switcher Plus (exe)",
+  "CodePathWin": "sdaudioswitchplus.exe",
+  "CodePathLin": "sdaudioswitchplus",
+  "Description": "Toggle or set the active audio devices. Fork of Fred Emmott's Audio Switcher (github.com/fredemmott).",
+  "Name": "Audio Switcher Plus",
+  "PropertyInspectorPath": "propertyinspector/index.html",
   "Icon": "AudioDevicesIcons/headphones",
-  "Category": "Audio Switcher Plus (exe)",
+  "Category": "Audio Devices Plus",
   "CategoryIcon": "AudioDevicesIcons/speaker",
   "Version": "${CMAKE_PROJECT_VERSION}",
   "OS": [
     {
       "Platform": "windows",
       "MinimumVersion": "10"
+    },
+    {
+      "Platform": "linux"
     }
   ],
   "SDKVersion": 2,
   "Software": {
-    "MinimumVersion": "6.4"
-  },
-  "UUID": "com.morganscruggs.audioswitcherplus"
+    "MinimumVersion": "4.1"
+  }
 }

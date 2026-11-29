@@ -1,0 +1,818 @@
+<!DOCTYPE HTML>
+<html>
+
+<head>
+  <title>io.ismael.audioswitcherplus PI</title>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="css/sdpi.css">
+  <style>
+    /* sdpi.css's own .sdpi-item rule (display: flex) is defined after its
+       .hidden rule (display: none) in the same file; both are single-class
+       selectors, so on a tie CSS source order wins and .sdpi-item silently
+       overrides .hidden on any element carrying both classes. Redeclaring
+       .hidden here - after the sdpi.css <link> - wins the same tie the
+       other way, so hidden .sdpi-item rows actually stay hidden. */
+    .hidden {
+      display: none;
+    }
+
+    .platform-mac .windows-only {
+      display: none;
+    }
+
+    .icon-picker {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .icon-option {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 56px;
+      padding: 4px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      cursor: pointer;
+      background: none;
+    }
+
+    .icon-option:hover {
+      border-color: #666;
+    }
+
+    .icon-option.selected {
+      border-color: #4a90e2;
+      background: rgba(74, 144, 226, 0.15);
+    }
+
+    .icon-option img {
+      width: 32px;
+      height: 32px;
+      object-fit: contain;
+    }
+
+    .icon-option span {
+      font-size: 10px;
+      margin-top: 2px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .color-input-label {
+      width: auto;
+      margin-right: 4px;
+    }
+
+    input[type="color"] {
+      width: 28px;
+      height: 22px;
+      padding: 0;
+      border: none;
+      background: none;
+      vertical-align: middle;
+      margin-right: 12px;
+    }
+
+  </style>
+</head>
+
+<body>
+  <div class="sdpi-wrapper hidden" id="mainWrapper">
+    <div type="select" class="sdpi-item hidden" id="mainDeviceDiv">
+      <div class="sdpi-item-label">Main Device</div>
+      <select class="sdpi-item-value select" id="mainDevice" onchange="saveSettings();">
+      </select>
+    </div>
+    <div type="select" class="sdpi-item" id="primaryDeviceDiv">
+      <div class="sdpi-item-label">Primary</div>
+      <select class="sdpi-item-value select" id="primaryDevice" onchange="saveSettings();">
+      </select>
+    </div>
+    <div type="select" class="sdpi-item hidden" id="iconDiv">
+      <div class="sdpi-item-label">Icon</div>
+      <div class="sdpi-item-value icon-picker" id="iconPicker"></div>
+    </div>
+    <div type="select" class="sdpi-item hidden" id="iconColorDiv">
+      <div class="sdpi-item-label">Icon Color</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <label class="color-input-label">On</label>
+          <input type="color" id="iconBrightColor" onchange="updateIconColor('iconBrightColor');" />
+        </span>
+        <span class="sdpi-item-child">
+          <label class="color-input-label">Off</label>
+          <input type="color" id="iconDarkColor" onchange="updateIconColor('iconDarkColor');" />
+        </span>
+        <span class="sdpi-item-child">
+          <a href="#" onclick="resetIconColors(); return false;">Reset</a>
+        </span>
+      </div>
+    </div>
+    <div type="select" class="sdpi-item hidden" id="primaryIconDiv">
+      <div class="sdpi-item-label">Primary Icon</div>
+      <div class="sdpi-item-value icon-picker" id="primaryIconPicker"></div>
+    </div>
+    <div type="select" class="sdpi-item" id="secondaryDeviceDiv">
+      <div class="sdpi-item-label">Secondary</div>
+      <select class="sdpi-item-value select" id="secondaryDevice" onchange="saveSettings();">
+      </select>
+    </div>
+    <div type="select" class="sdpi-item hidden" id="secondaryIconDiv">
+      <div class="sdpi-item-label">Secondary Icon</div>
+      <div class="sdpi-item-value icon-picker" id="secondaryIconPicker"></div>
+    </div>
+    <div type="select" class="sdpi-item hidden" id="toggleIconColorDiv">
+      <div class="sdpi-item-label">Icon Colors</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <label class="color-input-label">Primary</label>
+          <input type="color" id="primaryIconColor" onchange="updateIconColor('primaryIconColor');" />
+        </span>
+        <span class="sdpi-item-child">
+          <label class="color-input-label">Secondary</label>
+          <input type="color" id="secondaryIconColor" onchange="updateIconColor('secondaryIconColor');" />
+        </span>
+        <span class="sdpi-item-child">
+          <a href="#" onclick="resetIconColors(); return false;">Reset</a>
+        </span>
+      </div>
+    </div>
+    <div type="radio" class="sdpi-item">
+      <div class="sdpi-item-label">Direction</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="input" type="radio" name="direction" value="input" onchange="updateDirection();" />
+          <label for="input" class="sdpi-item-label"><span></span>Input</label>
+        </span>
+        <span class="sdpi-item-child">
+          <input id="output" type="radio" name="direction" value="output" onchange="updateDirection();" />
+          <label for="output" class="sdpi-item-label"><span></span>Output</label>
+        </span>
+      </div>
+    </div>
+    <div type="radio" class="sdpi-item windows-only">
+      <div class="sdpi-item-label">Role</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="allRole" type="radio" name="role" value="all" onchange="saveSettings();" />
+          <label for="allRole" class="sdpi-item-label"><span></span>All</label>
+        </span>
+        <span class="sdpi-item-child">
+          <input id="defaultRole" type="radio" name="role" value="default" onchange="saveSettings();" />
+          <label for="defaultRole" class="sdpi-item-label"><span></span>Default</label>
+        </span>
+        <span class="sdpi-item-child">
+          <input id="communicationRole" type="radio" name="role" value="communication" onchange="saveSettings();" />
+          <label for="communicationRole" class="sdpi-item-label"><span></span>Communications</label>
+        </span>
+      </div>
+    </div>
+    <div type="select" class="sdpi-item">
+      <div class="sdpi-item-label">Device matching</div>
+      <select class="sdpi-item-value select" id="matchStrategy" onchange="saveSettings();">
+        <option value="ID">Exact</option>
+        <option value="Fuzzy">Fuzzy</option>
+      </select>
+    </div>
+    <div type="checkbox" class="sdpi-item">
+      <div class="sdpi-item-label">Device list</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="hideUnavailable" type="checkbox" onchange="updateHideUnavailable();" />
+          <label for="hideUnavailable" class="sdpi-item-label"><span></span>Hide disabled/unplugged devices</label>
+        </span>
+      </div>
+    </div>
+    <div type="checkbox" class="sdpi-item" id="hideDeviceTypeDiv">
+      <div class="sdpi-item-label"></div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="hideDeviceType" type="checkbox" onchange="updateHideDeviceType();" />
+          <label for="hideDeviceType" class="sdpi-item-label"><span></span>Hide device type</label>
+        </span>
+      </div>
+    </div>
+    <div type="checkbox" class="sdpi-item hidden" id="showTitleDiv">
+      <div class="sdpi-item-label">Key label</div>
+      <div class="sdpi-item-value">
+        <span class="sdpi-item-child">
+          <input id="showTitle" type="checkbox" onchange="saveSettings();" />
+          <label for="showTitle" class="sdpi-item-label"><span></span>Show active device/port name</label>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <script src="common.js"></script>
+  <script>
+
+    /** Step 1: Subscribe to the 'connected' event
+     * and call your own initialization method.
+     * The connected - event is emitted, when StreamDeck
+     * has established a connection.
+     * The 'connected' event carries a JSON object containing
+     * necessary information about the connection and the
+     * inital data.
+     */
+    var uuid,
+      actionInfo,
+      inputDevices,
+      outputDevices,
+      availableIcons,
+      settings,
+      ctx;
+
+    const PORT_TOGGLE_ACTION = 'io.ismael.audioswitcherplus.portToggle';
+    const MAIN_DEVICE_ACTION = 'io.ismael.audioswitcherplus.mainDevice';
+
+    $SD.on('connected', (jsonObj) => connected(jsonObj));
+    $SD.on('sendToPropertyInspector', (jsonObj) => receivedDataFromPlugin(jsonObj));
+
+    function receivedDataFromPlugin(jsonObj) {
+      const payload = jsonObj['payload'];
+
+      if (payload['event'] === "getIconList") {
+        availableIcons = payload['icons'];
+        renderAllIconPickers();
+        return;
+      }
+
+      if (payload['event'] !== "getDeviceList") {
+        return;
+      }
+
+      const isInput = settings.direction == "input";
+      document.getElementById('input').checked = isInput;
+      document.getElementById('output').checked = !isInput;
+
+      const role = settings.role || "all";
+      const isCommunication = role == "communication";
+      const isAll = role == "all";
+      document.getElementById('communicationRole').checked = isCommunication;
+      document.getElementById('defaultRole').checked = !isCommunication && !isAll;
+      document.getElementById('allRole').checked = isAll;
+
+      const matchStrategy = settings.matchStrategy || "Fuzzy";
+      for (const child of document.getElementById('matchStrategy').children) {
+        if (child.value == matchStrategy) {
+          child.setAttribute("selected", "selected");
+        } else {
+          child.removeAttribute("selected");
+        }
+      }
+
+      document.getElementById('hideUnavailable').checked = settings.hideUnavailable !== false;
+      document.getElementById('hideDeviceType').checked = settings.hideDeviceType !== false;
+      document.getElementById('showTitle').checked = settings.showTitle !== false;
+
+      inputDevices = payload['inputDevices'];
+      outputDevices = payload['outputDevices'];
+
+      refreshDeviceLists();
+      renderAllIconPickers();
+      document.getElementById('mainWrapper').classList.remove('hidden');
+      saveSettings();
+    }
+
+    function stripNumberPrefix(name) {
+      // Windows likes to replace "Foo" with "2- Foo", either as the whole
+      // interface name or embedded as "Endpoint (2- Foo)"; mirrors
+      // FuzzifyInterface() in ButtonSettings.cpp, but for display only.
+      return name.replace(/(^|\()[0-9]+- /, '$1');
+    }
+
+    // Mirrors MainDeviceName() in AudioSwitcherStreamDeckPlugin.cpp: a port
+    // pseudo-device's id is "<card name>|<port name>".
+    function mainDeviceName(id) {
+      const separator = id.indexOf('|');
+      return separator === -1 ? id : id.slice(0, separator);
+    }
+
+    // Mirrors MainDeviceDisplayName() in AudioSwitcherStreamDeckPlugin.cpp:
+    // port pseudo-devices are named "<card> - <port>", so strip the port
+    // suffix to get the card's own name.
+    function mainDeviceDisplayName(device) {
+      const separator = ' - ';
+      const iface = device.interfaceName || '';
+      const endpoint = device.endpointName || '';
+      if (endpoint && iface.endsWith(separator + endpoint)) {
+        return iface.slice(0, iface.length - endpoint.length - separator.length);
+      }
+      return iface || device.displayName || '';
+    }
+
+    // Groups the plugin's flat "<card>|<port>" device list back into cards.
+    function groupDevices(devices) {
+      const state_rank = {
+        "connected": 0,
+        "device_present_no_connection": 1,
+        "device_not_present": 2,
+        "device_disabled": 3,
+      };
+      const groups = new Map();
+      for (const [id, device] of Object.entries(devices)) {
+        const name = mainDeviceName(id);
+        let group = groups.get(name);
+        if (!group) {
+          group = {
+            name: name,
+            displayName: mainDeviceDisplayName(device),
+            deviceIds: [],
+            state: device.state,
+          };
+          groups.set(name, group);
+        }
+        group.deviceIds.push(id);
+        if (state_rank[device.state] < state_rank[group.state]) {
+          group.state = device.state;
+        }
+      }
+      for (const group of groups.values()) {
+        group.deviceIds.sort((a, b) => {
+          const da = devices[a];
+          const db = devices[b];
+          const la = da.endpointName || da.displayName;
+          const lb = db.endpointName || db.displayName;
+          if (la < lb) return -1;
+          if (lb < la) return 1;
+          return a < b ? -1 : a > b ? 1 : 0;
+        });
+      }
+      return groups;
+    }
+
+    // Reconstructs the card a saved device setting refers to. `groupName` is
+    // the raw sink/source name (what groupDevices()/options key on), while
+    // `displayName` is the human-readable card name shown in the UI.
+    function storedGroupInfo(deviceOrId) {
+      if (!deviceOrId) {
+        return {};
+      }
+      const device = (typeof deviceOrId == 'object') ? deviceOrId : { id: deviceOrId };
+      const id = device.id || '';
+      const displayName = device.endpointName
+        ? mainDeviceDisplayName(device)
+        : (device.interfaceName || device.displayName || '');
+      return {
+        id: id,
+        groupName: id ? mainDeviceName(id) : displayName,
+        displayName: displayName,
+        label: device.displayName || displayName || id,
+      };
+    }
+
+    // Builds the saved-device object for a card: its id points at a real port
+    // so the plugin's device-state checks and fuzzy matching still work, but
+    // its names describe the card rather than that one port.
+    function makeGroupDevice(device, groupName) {
+      const copy = Object.assign({}, device);
+      copy.interfaceName = groupName;
+      copy.endpointName = '';
+      copy.displayName = groupName;
+      return copy;
+    }
+
+    function groupStateLabel(group) {
+      return {
+        "connected": "",
+        "device_present_no_connection": " (unplugged)",
+        "device_not_present": " (not present)",
+        "device_disabled": " (disabled)",
+      }[group.state] || "";
+    }
+
+    function isGroupedAction() {
+      return actionInfo == PORT_TOGGLE_ACTION || actionInfo == MAIN_DEVICE_ACTION;
+    }
+
+    function updateDeviceLists(devices) {
+      const primarySelector = document.getElementById('primaryDevice');
+      const secondarySelector = document.getElementById('secondaryDevice');
+
+      const primary = settings['primary'];
+      const primaryId = (typeof primary == 'object') ? primary.id : settings['primary'];
+      const secondary = settings['secondary'];
+      const secondaryId = (typeof secondary == 'object') ? secondary.id : settings['secondary'];
+
+      const state_sort = {
+        "connected": 0,
+        "device_present_no_connection": 1,
+        "device_not_present": 2,
+        "device_disabled": 3,
+      };
+
+      while (primarySelector.firstChild) {
+        primarySelector.removeChild(primarySelector.firstChild);
+        secondarySelector.removeChild(secondarySelector.firstChild);
+      }
+
+      const sortedIds = Object.keys(devices).sort((a_id, b_id) => {
+        const a = devices[a_id];
+        const b = devices[b_id];
+
+        if (state_sort[a.state] < state_sort[b.state]) {
+          return -1;
+        }
+        if (state_sort[a.state] > state_sort[b.state]) {
+          return 1;
+        }
+        if (a.displayName < b.displayName) {
+          return -1;
+        }
+        if (a.displayName > b.displayName) {
+          return 1;
+        }
+        return 0;
+      });
+
+      sortedIds.forEach(deviceId => {
+        const device = devices[deviceId];
+
+        const isPrimary = (deviceId === primaryId);
+        const isSecondary = (deviceId === secondaryId);
+
+        // "device_not_present" devices are never useful to pick manually,
+        // so they're always excluded here; if one is still the current
+        // selection, it's preserved as a single option via the
+        // primaryId/secondaryId fallback below instead.
+        const hideUnavailable = document.getElementById('hideUnavailable').checked;
+        const isShownByDefault = device.state === "connected"
+          || (!hideUnavailable && device.state === "device_present_no_connection");
+        if (!isShownByDefault) {
+          return;
+        }
+
+        const hideDeviceType = document.getElementById('hideDeviceType').checked;
+        const displayName = stripNumberPrefix(hideDeviceType ? device.interfaceName : device.displayName) + {
+          "connected": "",
+          "device_present_no_connection": " (unplugged)",
+          "device_not_present": " (not present)",
+          "device_disabled": " (disabled)"
+        }[device.state];
+
+        const primaryOption = document.createElement("option");
+        primaryOption.setAttribute("value", deviceId);
+        primaryOption.setAttribute("label", displayName);
+        const secondaryOption = primaryOption.cloneNode();
+
+        if (isPrimary) {
+          primaryOption.setAttribute("selected", true);
+        }
+        if (isSecondary) {
+          secondaryOption.setAttribute("selected", true);
+        }
+
+        primarySelector.appendChild(primaryOption);
+        secondarySelector.appendChild(secondaryOption);
+      });
+      if (primaryId && !primarySelector.querySelector(`option[value="${primaryId}"]`)) {
+        const opt = document.createElement("option");
+        opt.setAttribute("value", primaryId);
+        opt.setAttribute("selected", "selected");
+        opt.setAttribute("label", settings["primaryLabel"]);
+        primarySelector.appendChild(opt);
+        const cloned = opt.cloneNode();
+        if (primaryId != secondaryId) {
+          cloned.removeAttribute('selected');
+        }
+        secondarySelector.appendChild(cloned);
+      }
+      if (secondaryId && primaryId != secondaryId && !secondarySelector.querySelector(`option[value="${secondaryId}"]`)) {
+        const opt = document.createElement("option");
+        opt.setAttribute("value", secondaryId);
+        opt.setAttribute("selected", "selected");
+        opt.setAttribute("label", settings["secondaryLabel"]);
+        secondarySelector.appendChild(opt);
+        const cloned = opt.cloneNode();
+        cloned.removeAttribute('selected');
+        primarySelector.appendChild(cloned);
+      }
+
+    }
+
+    // Grouped variant of updateDeviceLists() for the port-toggle and
+    // main-device actions: lists whole cards ("Starship/Matisse") instead of
+    // each port separately. Each option's value is one real port of the card,
+    // so device-state checks and fuzzy matching keep working.
+    function updateMainDeviceLists(devices) {
+      const selectors = [];
+      if (actionInfo == PORT_TOGGLE_ACTION) {
+        selectors.push({ element: document.getElementById('mainDevice'), settingsKey: 'mainDevice' });
+      } else {
+        selectors.push({ element: document.getElementById('primaryDevice'), settingsKey: 'primary' });
+        selectors.push({ element: document.getElementById('secondaryDevice'), settingsKey: 'secondary' });
+      }
+
+      const hideUnavailable = document.getElementById('hideUnavailable').checked;
+      const groups = groupDevices(devices);
+      const entries = [];
+      [...groups.values()]
+        .sort((a, b) => a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : 0)
+        .forEach(group => {
+          const shown = group.state === "connected"
+            || (!hideUnavailable && group.state === "device_present_no_connection");
+          if (!shown) {
+            return;
+          }
+          // Prefer a connected port as the option's value so device-state
+          // checks/fuzzy matching have a live id to work with; a group only
+          // counts as "connected" when at least one of its ports is.
+          const connectedPort = group.deviceIds.find(
+            id => devices[id].state === "connected");
+          entries.push({
+            value: connectedPort || group.deviceIds[0],
+            label: group.displayName + groupStateLabel(group),
+            groupName: group.name,
+            groupDisplayName: group.displayName,
+          });
+        });
+
+      selectors.forEach(selector => {
+        const select = selector.element;
+        while (select.firstChild) {
+          select.removeChild(select.firstChild);
+        }
+        for (const entry of entries) {
+          const option = document.createElement('option');
+          option.setAttribute('value', entry.value);
+          option.setAttribute('label', entry.label);
+          option.dataset.groupName = entry.groupName;
+          option.dataset.groupDisplayName = entry.groupDisplayName;
+          select.appendChild(option);
+        }
+
+        // Restore the saved selection by card name rather than exact port, so
+        // the card stays selected even while its active port changes.
+        const stored = storedGroupInfo(settings[selector.settingsKey]);
+        let matched = false;
+        if (stored.groupName) {
+          for (const option of select.children) {
+            if (option.dataset.groupName === stored.groupName) {
+              option.setAttribute('selected', 'selected');
+              matched = true;
+              break;
+            }
+          }
+        }
+        // Preserve a saved card that's currently hidden/unavailable instead
+        // of silently replacing it with the first option.
+        if (!matched && stored.id) {
+          const option = document.createElement('option');
+          option.setAttribute('value', stored.id);
+          option.setAttribute('label', stored.label || stored.displayName || stored.id);
+          option.setAttribute('selected', 'selected');
+          option.dataset.groupName = stored.groupName || '';
+          option.dataset.groupDisplayName = stored.displayName || '';
+          select.appendChild(option);
+        }
+      });
+    }
+
+    function refreshDeviceLists() {
+      const isInput = document.getElementById('input').checked;
+      const devices = isInput ? inputDevices : outputDevices;
+      if (isGroupedAction()) {
+        updateMainDeviceLists(devices);
+      } else {
+        updateDeviceLists(devices);
+      }
+    }
+
+    function updateDirection() {
+      refreshDeviceLists();
+      renderAllIconPickers();
+      saveSettings();
+    }
+
+    function updateHideUnavailable() {
+      refreshDeviceLists();
+      saveSettings();
+    }
+
+    function updateHideDeviceType() {
+      refreshDeviceLists();
+      saveSettings();
+    }
+
+    function renderIconPicker(pickerId, settingsKey, defaultId) {
+      const picker = document.getElementById(pickerId);
+      while (picker.firstChild) {
+        picker.removeChild(picker.firstChild);
+      }
+
+      // No explicit choice yet defaults to defaultId.
+      const selectedIcon = settings[settingsKey] || defaultId;
+      const isInput = document.getElementById('input').checked;
+      // Speakers are output-only and mics are input-only, so hide whichever
+      // doesn't apply to the currently-selected direction.
+      const hiddenIconId = isInput ? 'speaker' : 'mic';
+
+      const makeOption = (id, label, imageSrc) => {
+        const option = document.createElement('div');
+        option.className = 'icon-option' + (id === selectedIcon ? ' selected' : '');
+        option.onclick = () => selectIcon(pickerId, settingsKey, defaultId, id);
+        if (imageSrc) {
+          const img = document.createElement('img');
+          img.src = imageSrc;
+          option.appendChild(img);
+        }
+        const span = document.createElement('span');
+        span.innerText = label;
+        option.appendChild(span);
+        picker.appendChild(option);
+      };
+
+      (availableIcons || []).forEach(icon => {
+        if (icon.id === hiddenIconId) {
+          return;
+        }
+        makeOption(icon.id, icon.label, `../AudioDevicesIcons/${icon.id}.png`);
+      });
+    }
+
+    function selectIcon(pickerId, settingsKey, defaultId, id) {
+      settings[settingsKey] = id;
+      renderIconPicker(pickerId, settingsKey, defaultId);
+      saveSettings();
+    }
+
+    function renderAllIconPickers() {
+      if (
+        actionInfo === "io.ismael.audioswitcherplus.set"
+        || actionInfo === PORT_TOGGLE_ACTION
+      ) {
+        renderIconPicker('iconPicker', 'icon', 'headphones');
+      } else if (
+        actionInfo === "io.ismael.audioswitcherplus.toggle"
+        || actionInfo === MAIN_DEVICE_ACTION
+      ) {
+        renderIconPicker('primaryIconPicker', 'primaryIcon', 'headphones');
+        renderIconPicker('secondaryIconPicker', 'secondaryIcon', 'speaker');
+      }
+      applyIconColorInputs();
+    }
+
+    // Fallback swatches shown when no color has been explicitly chosen yet;
+    // they approximate the icons' original bright/dark tones. Leaving a
+    // color untouched keeps the setting empty, so the plugin uses the
+    // icon file's real, unmodified color rather than this exact swatch.
+    const ICON_COLOR_DEFAULTS = {
+      iconBrightColor: '#ffffff',
+      iconDarkColor: '#606060',
+      primaryIconColor: '#ffffff',
+      secondaryIconColor: '#ffffff',
+    };
+
+    function applyIconColorInputs() {
+      for (const key of Object.keys(ICON_COLOR_DEFAULTS)) {
+        const el = document.getElementById(key);
+        if (el) {
+          el.value = settings[key] || ICON_COLOR_DEFAULTS[key];
+        }
+      }
+    }
+
+    function updateIconColor(settingsKey) {
+      settings[settingsKey] = document.getElementById(settingsKey).value;
+      saveSettings();
+    }
+
+    function resetIconColors() {
+      for (const key of Object.keys(ICON_COLOR_DEFAULTS)) {
+        settings[key] = '';
+      }
+      applyIconColorInputs();
+      saveSettings();
+    }
+
+    function connected(jsonObj) {
+      uuid = jsonObj.uuid;
+      actionInfo = jsonObj.actionInfo.action;
+      ctx = jsonObj.actionInfo.context;
+      settings = jsonObj.actionInfo.payload.settings;
+      const platform = jsonObj.applicationInfo.application.platform;
+      document.getElementById('mainWrapper').classList.add(`platform-${platform}`);
+
+      // Reset before selectively unhiding below - the property inspector's
+      // page/DOM can be reused across button switches rather than reloaded
+      // from scratch, so mutations from a previously-viewed button must not
+      // persist into this one.
+      document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Primary';
+      document.querySelector('#secondaryDeviceDiv .sdpi-item-label').innerText = 'Secondary';
+      document.getElementById('primaryDeviceDiv').style.display = '';
+      document.getElementById('secondaryDeviceDiv').style.display = '';
+      document.getElementById('mainDeviceDiv').classList.add('hidden');
+      document.getElementById('iconDiv').classList.add('hidden');
+      document.getElementById('iconColorDiv').classList.add('hidden');
+      document.getElementById('primaryIconDiv').classList.add('hidden');
+      document.getElementById('secondaryIconDiv').classList.add('hidden');
+      document.getElementById('toggleIconColorDiv').classList.add('hidden');
+      document.getElementById('hideDeviceTypeDiv').style.display = '';
+      document.getElementById('showTitleDiv').classList.add('hidden');
+      document.getElementById('showTitle').checked = settings.showTitle !== false;
+
+      if (actionInfo == "io.ismael.audioswitcherplus.set") {
+        document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Device';
+        document.getElementById('secondaryDeviceDiv').style.display = 'none';
+        document.getElementById('iconDiv').classList.remove('hidden');
+        document.getElementById('iconColorDiv').classList.remove('hidden');
+      } else if (actionInfo == "io.ismael.audioswitcherplus.toggle") {
+        document.getElementById('primaryIconDiv').classList.remove('hidden');
+        document.getElementById('secondaryIconDiv').classList.remove('hidden');
+        document.getElementById('toggleIconColorDiv').classList.remove('hidden');
+      } else if (actionInfo == PORT_TOGGLE_ACTION) {
+        document.getElementById('primaryDeviceDiv').style.display = 'none';
+        document.getElementById('secondaryDeviceDiv').style.display = 'none';
+        document.getElementById('mainDeviceDiv').classList.remove('hidden');
+        document.getElementById('iconDiv').classList.remove('hidden');
+        document.getElementById('iconColorDiv').classList.remove('hidden');
+        document.getElementById('hideDeviceTypeDiv').style.display = 'none';
+        document.getElementById('showTitleDiv').classList.remove('hidden');
+      } else if (actionInfo == MAIN_DEVICE_ACTION) {
+        document.querySelector('#primaryDeviceDiv .sdpi-item-label').innerText = 'Main Device A';
+        document.querySelector('#secondaryDeviceDiv .sdpi-item-label').innerText = 'Main Device B';
+        document.getElementById('primaryIconDiv').classList.remove('hidden');
+        document.getElementById('secondaryIconDiv').classList.remove('hidden');
+        document.getElementById('toggleIconColorDiv').classList.remove('hidden');
+        document.getElementById('hideDeviceTypeDiv').style.display = 'none';
+        document.getElementById('showTitleDiv').classList.remove('hidden');
+      }
+
+      // request settings, list of devices, and list of icons
+      $SD.api.sendToPlugin(uuid, actionInfo, { event: "getIconList" });
+      $SD.api.sendToPlugin(uuid, actionInfo, { event: "getDeviceList" });
+    };
+
+    // Saves the selected card for a grouped action, but only when the chosen
+    // card actually changed. Rewriting it unconditionally would clobber the
+    // saved port/device with the first port of the card whenever the property
+    // inspector merely opens or an unrelated checkbox changes.
+    function saveGroupedDeviceSettings(devices) {
+      const selectors = actionInfo == PORT_TOGGLE_ACTION
+        ? [['mainDevice', 'mainDevice']]
+        : [['primaryDevice', 'primary'], ['secondaryDevice', 'secondary']];
+      for (const [elementId, settingsKey] of selectors) {
+        const select = document.getElementById(elementId);
+        const id = select.value;
+        const option = select.selectedOptions[0];
+        const groupName = option && option.dataset ? option.dataset.groupName : '';
+        const groupDisplayName = option && option.dataset
+          ? (option.dataset.groupDisplayName || groupName)
+          : '';
+        const stored = storedGroupInfo(settings[settingsKey]);
+        if (!devices[id] || !groupName || groupName === stored.groupName) {
+          continue;
+        }
+        settings[settingsKey] = makeGroupDevice(devices[id], groupDisplayName);
+        settings[settingsKey + 'Label'] = groupDisplayName || option.label;
+      }
+    }
+
+    function saveSettings() {
+      const isInput = document.getElementById('input').checked;
+      const devices = isInput ? inputDevices : outputDevices;
+
+      if (isGroupedAction()) {
+        saveGroupedDeviceSettings(devices);
+        settings.showTitle = document.getElementById('showTitle').checked;
+      } else {
+        const primaryId = document.getElementById('primaryDevice').value;
+        const secondaryId = document.getElementById('secondaryDevice').value;
+        // Only overwrite a saved device when the selection still resolves to a
+        // real device in the current list. A stale id (e.g. after a driver or
+        // PipeWire update renamed/removed the device) leaves both dropdowns
+        // pointing at the first option, and this auto-save would then clobber
+        // the button's real settings with that bogus pair.
+        if (devices[primaryId]) {
+          settings.primary = devices[primaryId];
+          settings.primaryLabel = document.querySelector(`#primaryDevice option[value="${primaryId}"]`)?.label;
+        }
+        if (devices[secondaryId]) {
+          settings.secondary = devices[secondaryId];
+          settings.secondaryLabel = document.querySelector(`#secondaryDevice option[value="${secondaryId}"]`)?.label;
+        }
+        settings.hideDeviceType = document.getElementById('hideDeviceType').checked;
+      }
+      settings.direction = isInput ? 'input' : 'output';
+      if (document.getElementById('allRole').checked) {
+        settings.role = 'all';
+      } else if (document.getElementById('communicationRole').checked) {
+        settings.role = 'communication';
+      } else {
+        settings.role = 'default';
+      }
+      settings.matchStrategy = document.getElementById('matchStrategy').value;
+      settings.hideUnavailable = document.getElementById('hideUnavailable').checked;
+      console.log(settings);
+      $SD.api.setSettings(uuid, settings);
+    }
+  </script>
+
+</body>
+
+</html>

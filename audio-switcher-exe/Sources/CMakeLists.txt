@@ -5,10 +5,7 @@ set(
   audio_json.cpp
   AudioSwitcherStreamDeckPlugin.cpp
   ButtonSettings.cpp
-  DeviceIcons.cpp
-  DialSettings.cpp
   main.cpp
-  SettingsMigration.cpp
   stb_impl.cpp
 )
 
