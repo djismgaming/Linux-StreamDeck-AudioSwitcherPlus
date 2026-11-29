@@ -2,11 +2,11 @@ name: Continuous Integration
 on: [push, pull_request]
 jobs:
   build:
-    name: Build
+    name: Build (Linux)
     uses: ./.github/workflows/build.yml
     secrets: inherit
   package:
-    name: Package
+    name: Package (Linux)
     needs: build
     uses: ./.github/workflows/package.yml
   release:

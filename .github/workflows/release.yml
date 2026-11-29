@@ -30,6 +30,4 @@ jobs:
         prerelease: ${{contains(github.ref_name, '-')}}
         draft: true
         files: |
-          ${{runner.temp}}/artifacts/package-sdplugin/*.streamDeckPlugin
-          ${{runner.temp}}/artifacts/build-windows-x86_64-RelWithDebInfo/*.pdb
-          ${{runner.temp}}/artifacts/package-macos-DebugSymbols/*.dSYM.zip
+          ${{runner.temp}}/artifacts/package-linux-x86_64/*.zip

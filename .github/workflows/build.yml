@@ -1,90 +1,40 @@
+name: Build (Linux)
+
 on:
   workflow_call
+
 jobs:
   build:
-    name: Build ${{matrix.os}}/${{matrix.arch}}/${{matrix.build-type}}
-    runs-on: ${{matrix.os}}-${{matrix.os_version}}
+    name: Build Linux x86_64
+    # Pinned instead of ubuntu-latest: the project's CMakeLists targets CMake 3.28..3.31
+    # and a GCC version whose libstdc++ works with the vendored SDK's patches.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           path: source
-      - name: Make build directory
-        run: cmake -E make_directory build
-      - name: Fetch code-signing key
-        id: signing-key
-        if: (matrix.os == 'windows') && (github.repository == 'fredemmott/StreamDeck-AudioSwitcher') && (github.event_name == 'push') && (github.actor == 'fredemmott')
-        env:
-          CODE_SIGNING_PFX_BASE64: ${{ secrets.CODE_SIGNING_PFX_BASE64 }}
+
+      - name: Install build dependencies
         run: |
-          $KeyFile = "${{runner.temp}}/MyCert.pfx"
-          [System.Convert]::FromBase64String($Env:CODE_SIGNING_PFX_BASE64) `
-            | Set-Content $KeyFile -AsByteStream
-          Add-Content $Env:GITHUB_OUTPUT "KEY_FILE=$KeyFile"
+          sudo apt-get update
+          sudo apt-get install -y \
+            libpulse-dev \
+            "libstdc++-$(g++ -dumpversion | cut -d. -f1)-dev"
+
       - name: Configure
-        working-directory: build
-        shell: pwsh
         run: |
-          $args = @(
-            "-DCMAKE_BUILD_TYPE=${{matrix.build-type}}"
-            "-DCMAKE_INSTALL_PREFIX=${{github.workspace}}/io.ismael.audioswitcherplus.sdPlugin"
-            "-DCMAKE_OSX_ARCHITECTURES=${{matrix.arch}}"
-            "-DCMAKE_OSX_DEPLOYMENT_TARGET=10.11"
-          )
-          if ( "${{matrix.os}}" -eq "windows" ) {
-            $args += "-DCMAKE_SYSTEM_VERSION=10.0.22621.0"
-          }
-          $KeyFile = "${{steps.signing-key.outputs.KEY_FILE}}"
-          if ( "$keyPath" -ne "" ) {
-            $args += "-DSIGNTOOL_KEY_ARGS=/f;$KeyFile"
-          }
-          cmake ${{github.workspace}}/source/audio-switcher-exe @args
+          cmake -S source/audio-switcher-exe -B build \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_INSTALL_PREFIX="${{github.workspace}}/io.ismael.audioswitcherplus.sdPlugin"
+
       - name: Compile
-        working-directory: build
-        run: cmake --build . --config ${{matrix.build-type}} --parallel
-      - name: Split out MacOS debug symbols
-        if: matrix.os == 'macos' && matrix.build-type == 'RelWithDebInfo'
-        working-directory: build/Sources
-        run: |
-          dsymutil sdaudioswitchplus
-          strip -x -S sdaudioswitchplus
-      - name: Isolate artifacts
-        shell: pwsh
-        if: matrix.build-type == 'RelWithDebInfo'
-        run: |
-          $Out = "${{runner.temp}}/out"
-          New-Item -ItemType "directory" -Path "${{runner.temp}}/out"
-          Switch ("${{matrix.os}}")
-          {
-            'macos' {
-              Copy-Item build/Sources/sdaudioswitchplus $Out/
-              Copy-Item -Recurse build/Sources/sdaudioswitchplus.dSYM $Out/sdaudioswitchplus.dSYM
-            }
-            'windows' {
-              Copy-Item build/Sources/${{matrix.build-type}}/*.exe $Out/
-              Copy-Item build/Sources/${{matrix.build-type}}/*.pdb $Out/
-            }
-          }
-          Get-ChildItem $Out
-      - name: Upload artifacts
-        if: matrix.build-type == 'RelWithDebInfo'
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Assemble plugin folder
+        run: cmake --install build --config RelWithDebInfo
+
+      - name: Upload plugin folder
         uses: actions/upload-artifact@v4
         with:
-          name: build-${{matrix.os}}-${{matrix.arch}}-${{matrix.build-type}}
-          path: ${{runner.temp}}/out
-    strategy:
-      matrix:
-        target: [windows, macos-arm64, macos-x86_64]
-        build-type: [RelWithDebInfo, Debug]
-        include:
-          - target: windows
-            os: windows
-            arch: x86_64
-            os_version: latest
-          - target: macos-arm64
-            os: macos
-            arch: arm64
-            os_version: 12 # 'latest' is current 11, need better C++20 support
-          - target: macos-x86_64
-            os: macos
-            arch: x86_64
-            os_version: 12
+          name: build-linux-x86_64-RelWithDebInfo
+          path: io.ismael.audioswitcherplus.sdPlugin
