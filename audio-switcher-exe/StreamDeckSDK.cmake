@@ -46,6 +46,33 @@ if(NOT streamdecksdk_POPULATED)
     )
     file(WRITE "${ESDFORMAT_FILE}" "${ESDFORMAT_CONTENT}")
   endif()
+  # websocketpp 0.8.2 is fetched by an ExternalProject at *build* time, so its
+  # headers do not exist yet for the patches above. Add a patch step to that
+  # ExternalProject instead: GCC 13+ rejects 0.8.2's injected-class-name
+  # template-ids when the plugin is built as C++20 (CMAKE_CXX_STANDARD 20).
+  # ExternalProject_Add_Step must run in the same directory scope that defined
+  # the project, so append it to the SDK's own vendor file before it is read.
+  # The guard keeps this idempotent across reconfigures.
+  file(TO_CMAKE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake/PatchWebSocketPP.cmake" WSPP_PATCH_SCRIPT)
+  set(WSPP_VENDOR_FILE "${streamdecksdk_SOURCE_DIR}/Vendor/websocketpp.cmake")
+  file(READ "${WSPP_VENDOR_FILE}" WSPP_VENDOR_CONTENT)
+  if(NOT WSPP_VENDOR_CONTENT MATCHES "patch_cxx20_compat")
+    file(APPEND "${WSPP_VENDOR_FILE}" "
+# Added by audio-switcher-exe/StreamDeckSDK.cmake so websocketpp 0.8.2 builds
+# as C++20 with GCC 13+ (its ctor/dtor names carry explicit template-ids).
+ExternalProject_Get_Property(websocketpp_source SOURCE_DIR)
+ExternalProject_Add_Step(
+  websocketpp_source
+  patch_cxx20_compat
+  COMMAND \"\${CMAKE_COMMAND}\" \"-DWEBSOCKETPP_SOURCE_DIR=\${SOURCE_DIR}\" -P \"${WSPP_PATCH_SCRIPT}\"
+  DEPENDEES download
+  DEPENDERS patch
+  INDEPENDENT 1
+  COMMENT \"Patching websocketpp 0.8.2 for C++20\"
+)
+")
+  endif()
+
   add_subdirectory("${streamdecksdk_SOURCE_DIR}" "${streamdecksdk_BINARY_DIR}" EXCLUDE_FROM_ALL)
 endif()
 
