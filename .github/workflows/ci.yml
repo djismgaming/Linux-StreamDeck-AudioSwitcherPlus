@@ -13,4 +13,8 @@ jobs:
     name: Release
     needs: package
     uses: ./.github/workflows/release.yml
+    # A reusable workflow can only downgrade the caller's token permissions,
+    # so contents:write has to be granted here for the draft release step.
+    permissions:
+      contents: write
     secrets: inherit
