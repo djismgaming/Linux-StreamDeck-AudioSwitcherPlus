@@ -57,7 +57,7 @@ This is the first release of Audio Switcher Plus as its own product, forked and 
 
 # Installation
 
-Download the `io.ismael.audioswitcherplus.streamDeckPlugin` file from [the releases page](https://github.com/djismgaming/Linux-StreamDeck-AudioSwitcherPlus/releases), and double-click it.
+Download `io.ismael.audioswitcherplus.sdPlugin-linux-x86_64.zip` from [the releases page](https://github.com/djismgaming/Linux-StreamDeck-AudioSwitcherPlus/releases), unzip it, and copy the resulting `io.ismael.audioswitcherplus.sdPlugin` folder into `~/.config/opendeck/plugins/` (Flatpak: `~/.var/app/me.amankhanna.opendeck/config/opendeck/plugins`), then restart OpenDeck. There is no Elgato `.streamDeckPlugin` package: CI builds only the native Linux plugin for OpenDeck.
 
 # Building From Source
 
